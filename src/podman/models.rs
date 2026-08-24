@@ -141,7 +141,7 @@ pub struct Volume {
     pub driver: String,
     #[serde(rename = "mountpoint", alias = "Mountpoint", default)]
     pub mountpoint: String,
-    #[serde(skip)]
+    #[serde(default)]
     pub engine: String,
 }
 
@@ -153,7 +153,7 @@ pub struct Network {
     pub id: String,
     #[serde(rename = "driver", alias = "Driver", default)]
     pub driver: String,
-    #[serde(skip)]
+    #[serde(default)]
     pub engine: String,
 }
 
@@ -202,7 +202,7 @@ pub struct Container {
         default
     )]
     pub pod_id: Option<String>,
-    #[serde(skip)]
+    #[serde(default)]
     pub engine: String,
 }
 
@@ -320,7 +320,7 @@ pub struct Image {
     pub created: Option<serde_json::Value>,
     #[serde(rename = "dangling", alias = "Dangling", default)]
     pub dangling: Option<bool>,
-    #[serde(skip)]
+    #[serde(default)]
     pub engine: String,
 }
 
@@ -431,7 +431,7 @@ pub struct Pod {
     /// This is populated directly from the pod ps output, not from a separate query.
     #[serde(rename = "containers", alias = "Containers", default)]
     pub containers: Vec<PodContainer>,
-    #[serde(skip)]
+    #[serde(default)]
     pub engine: String,
 }
 
@@ -877,6 +877,26 @@ impl InspectInfo {
 mod tests {
     use super::*;
     use rstest::rstest;
+
+    #[test]
+    fn test_engine_attribution_roundtrip() {
+        // Payloads from docker/podman carry no engine key: field defaults to empty.
+        let parsed: Container =
+            serde_json::from_str(r#"{"id": "c1", "image": "alpine"}"#).expect("deserialize");
+        assert_eq!(parsed.engine, "");
+
+        // The (empty) attribution is still serialized rather than skipped.
+        let json = serde_json::to_string(&parsed).expect("serialize");
+        assert!(json.contains("\"engine\":\"\""));
+
+        // Attribution set by the client must survive serialization.
+        let mut attributed = parsed;
+        attributed.engine = "podman".into();
+        let json = serde_json::to_string(&attributed).expect("serialize attributed");
+        assert!(json.contains(r#""engine":"podman""#));
+        let back: Container = serde_json::from_str(&json).expect("deserialize attributed");
+        assert_eq!(back.engine, "podman");
+    }
 
     #[rstest]
     #[case("0.0.0.0:8080->80/tcp", "0.0.0.0", 8080, 80, "tcp")]

@@ -3,9 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'core/alerts/polling_alert_service.dart';
 import 'core/providers/providers.dart';
-import 'core/router/app_router.dart';
 import 'l10n/generated/app_localizations.dart';
 
 /// Root widget: wires the router, Material 3 themes (light / dark / high

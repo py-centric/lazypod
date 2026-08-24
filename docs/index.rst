@@ -13,6 +13,8 @@ This documentation provides an in-depth look at Lazypod's features, how to insta
    installation
    keybindings
    architecture
+   security
+   operations
    dependencies
 
 Contributing

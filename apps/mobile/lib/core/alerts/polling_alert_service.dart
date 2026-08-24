@@ -15,10 +15,11 @@ import '../api/api_client.dart';
 /// NOT run in the background - Android suspends timers once the app is
 /// backgrounded, and a full push relay (ntfy/FCM) is tracked separately.
 class PollingAlertService with WidgetsBindingObserver {
-  PollingAlertService({required ApiClient client, this.interval = const Duration(seconds: 30)})
-      : _client = client;
+  PollingAlertService(
+    this._client, {
+    this.interval = const Duration(seconds: 30),
+  });
 
-  // ignore: unused_field
   final ApiClient _client;
   final Duration interval;
 

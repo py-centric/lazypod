@@ -51,7 +51,7 @@ Future<InspectResult> containerInspect(
 /// Foreground container-death alerting; started/stopped with pairing.
 @riverpod
 PollingAlertService pollingAlertService(Ref ref) {
-  final service = PollingAlertService(client: ref.watch(apiClientProvider));
+  final service = PollingAlertService(ref.watch(apiClientProvider));
   ref.onDispose(service.stop);
   return service;
 }

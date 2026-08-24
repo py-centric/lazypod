@@ -1,7 +1,7 @@
 # Lazypod
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Rust Quality](https://github.com/lazypod/lazypod/actions/workflows/quality.yml/badge.svg)](https://github.com/lazypod/lazypod/actions/workflows/quality.yml)
+[![Rust Quality](https://github.com/py-centric/lazypod/actions/workflows/quality.yml/badge.svg)](https://github.com/py-centric/lazypod/actions/workflows/quality.yml)
 
 Lazypod is a modern, responsive Terminal User Interface (TUI) for container management, supporting both **Docker** and **Podman**. Inspired by the interface of [lazydocker](https://github.com/jesseduffield/lazydocker) and the [lazypodman](https://github.com/guillheu/lazypodman) project (which has unfortunately gone stale), it's written in Rust using `ratatui` and `crossterm`.
 
@@ -79,8 +79,13 @@ If the AGPL-3.0 license terms do not work for your use case (e.g., you want to u
 - No network service disclosure requirements
 - Priority support options available
 
-To inquire about commercial licensing, contact: **licensing@lazypod.dev**
+To inquire about commercial licensing, contact the PyCentric maintainers via
+the repository (no public licensing inbox is operated for this internal tool).
 
 ---
 
 See the [LICENSE](LICENSE) file for the full AGPL-3.0 license text.
+
+---
+
+Built by PyCentric. Copyright PyCentric and Lazypod Contributors.

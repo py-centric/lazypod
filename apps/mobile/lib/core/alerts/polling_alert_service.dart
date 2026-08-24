@@ -17,6 +17,7 @@ import '../api/api_client.dart';
 class PollingAlertService with WidgetsBindingObserver {
   PollingAlertService({required ApiClient client, this.interval = const Duration(seconds: 30)})
       : _client = client;
+
   // ignore: unused_field
   final ApiClient _client;
   final Duration interval;

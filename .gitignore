@@ -8,3 +8,4 @@ lazydocker/
 lazydocker
 podman_debug.json
 podman_parse_error.txt
+*.log

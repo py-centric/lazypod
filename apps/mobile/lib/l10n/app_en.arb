@@ -1,0 +1,137 @@
+{
+  "@@locale": "en",
+  "appName": "LazyPod",
+  "retryLabel": "Retry",
+  "refreshTooltip": "Refresh",
+  "cancelLabel": "Cancel",
+  "confirmLabel": "Confirm",
+  "errorGeneric": "Something went wrong.",
+  "errorAuthExpired": "Session expired. Please pair with the server again.",
+  "errorNetwork": "Network error. Check the server address and your connectivity.",
+
+  "pairingTitle": "Connect to server",
+  "pairingSubtitle": "Enter your LazyPod server address and API token to begin monitoring.",
+  "pairingUrlLabel": "Server URL",
+  "pairingUrlHint": "http://192.168.1.50:8080",
+  "pairingTokenLabel": "API token",
+  "pairingTokenHint": "Bearer token issued by your LazyPod server",
+  "pairingVerifyButton": "Verify and connect",
+  "pairingVerifying": "Verifying connection...",
+  "pairingShowToken": "Show token",
+  "pairingHideToken": "Hide token",
+  "pairingErrorInvalidUrl": "Enter a valid http(s) URL, for example http://192.168.1.50:8080",
+  "pairingErrorRequiredToken": "An API token is required",
+  "pairingSuccess": "Connected to {name} {version}",
+  "@pairingSuccess": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "version": { "type": "String" }
+    }
+  },
+  "pairingFailed": "Verification failed: {reason}",
+  "@pairingFailed": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+
+  "dashboardTitle": "Dashboard",
+  "serverCardHeader": "Server",
+  "versionLabel": "Version",
+  "apiVersionLabel": "API version",
+  "capabilityActionsOn": "Actions capability: enabled",
+  "capabilityActionsOff": "Actions capability: not advertised",
+  "cardRunning": "Running",
+  "cardStopped": "Stopped",
+  "cardImages": "Images",
+  "cardVolumes": "Volumes",
+  "cardNetworks": "Networks",
+  "cardPods": "Pods",
+  "dashboardGeneratedAt": "Snapshot generated: {time}",
+  "@dashboardGeneratedAt": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "dashboardPartialErrorsTitle": "The server reported partial errors:",
+  "dashboardSnapshotUnavailable": "Snapshot is unavailable right now.",
+
+  "containersTitle": "Containers",
+  "filterAll": "All",
+  "filterRunning": "Running",
+  "filterStopped": "Stopped",
+  "containersEmpty": "No containers match this filter yet.",
+  "statusDotSemantics": "Container state: {state}",
+  "@statusDotSemantics": {
+    "placeholders": {
+      "state": { "type": "String" }
+    }
+  },
+
+  "detailOverviewTab": "Overview",
+  "detailInspectTab": "Inspect",
+  "fieldId": "ID",
+  "fieldName": "Name",
+  "fieldImage": "Image",
+  "fieldState": "State",
+  "fieldStatus": "Status",
+  "fieldEngine": "Engine",
+  "fieldCreated": "Created",
+  "fieldPorts": "Ports",
+  "valueNotReported": "-",
+  "inspectRefreshTooltip": "Refresh inspect output",
+  "inspectEmpty": "No inspect output was returned by the server.",
+  "actionsUnavailableNotice": "Start and stop actions are unavailable because this server does not advertise the actions capability.",
+  "startAction": "Start",
+  "stopAction": "Stop",
+  "dispatchStartTooltip": "Start this container",
+  "dispatchStopTooltip": "Stop this container",
+  "confirmStartTitle": "Start container?",
+  "confirmStartBody": "Container {name} will be started via the server.",
+  "@confirmStartBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "confirmStopTitle": "Stop container?",
+  "confirmStopBody": "Container {name} will be stopped gracefully via the server.",
+  "@confirmStopBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "actionQueued": "Dispatched {action} for {name}.",
+  "@actionQueued": {
+    "placeholders": {
+      "action": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "actionFailed": "Action failed: {reason}",
+  "@actionFailed": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+
+  "logsTitle": "Logs",
+  "logsFollowOnTooltip": "Following latest output (tap to pause)",
+  "logsFollowOffTooltip": "Follow latest output",
+  "logsTailCount": "Last {count} lines",
+  "@logsTailCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "logsEmpty": "No log lines were returned by the server.",
+
+  "settingsTitle": "Servers",
+  "activeServerHeader": "Active server",
+  "serverNotConfigured": "No server is configured on this device yet.",
+  "connectionDetailsHeader": "Connection details",
+  "capabilitiesHeader": "Capabilities",
+  "logoutButton": "Sign out",
+  "logoutConfirmTitle": "Sign out?",
+  "logoutConfirmBody": "Your local API token will be removed from secure storage on this device.",
+  "logoutDone": "Signed out. Pair again to reconnect."
+}

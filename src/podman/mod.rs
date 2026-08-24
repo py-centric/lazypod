@@ -1,6 +1,7 @@
+// Bridge: models and resource_action live in the lazypod-core crate.
+pub use lazypod_core::{models, resource_action};
+
 pub mod budget;
-pub mod models;
-pub mod resource_action;
 
 use anyhow::Result;
 #[allow(unused_imports)]
@@ -9,7 +10,9 @@ pub use budget::{
     RUN_OR_CREATE, SEARCH, TAG_HISTORY,
 };
 #[allow(unused_imports)]
-pub use models::{Container, Image, Network, Pod, PodContainer, PortMapping, SearchResult, Volume};
+pub use lazypod_core::models::{
+    Container, Image, Network, Pod, PodContainer, PortMapping, SearchResult, Volume,
+};
 #[allow(unused_imports)]
 pub use resource_action::{ResourceAction, ResourceKind, ResourceRef};
 use tokio::process::Command;

@@ -584,6 +584,7 @@ dependencies = [
  "chrono",
  "clap",
  "crossterm",
+ "lazypod-core",
  "ratatui",
  "rstest",
  "serde",
@@ -593,6 +594,21 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "lazypod-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "rstest",
+ "serde",
+ "serde_json",
+ "shlex",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

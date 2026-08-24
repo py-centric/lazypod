@@ -104,6 +104,8 @@ pub enum AuditEvent {
     ///
     /// The enum tag already owns the `kind` key on the wire, so this
     /// variant's resource kind is serialized as `resource_kind`.
+    /// `idempotency_key` mirrors the request's `Idempotency-Key` header as
+    /// a correlation detail; absent for traffic predating the guard.
     #[cfg(feature = "actions")]
     ActionAttempted {
         #[serde(rename = "resource_kind")]
@@ -112,6 +114,8 @@ pub enum AuditEvent {
         engine: String,
         action: String,
         reason: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
     },
     /// Mutation executed successfully.
     #[cfg(feature = "actions")]
@@ -122,6 +126,8 @@ pub enum AuditEvent {
         engine: String,
         action: String,
         reason: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
     },
     /// Mutation refused before or during execution.
     #[cfg(feature = "actions")]
@@ -132,6 +138,8 @@ pub enum AuditEvent {
         engine: String,
         action: String,
         reason: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
     },
     /// Log streaming session opened.
     ///
@@ -239,6 +247,7 @@ mod tests {
                 engine: "podman".to_owned(),
                 action: "stop".to_owned(),
                 reason: None,
+                idempotency_key: Some("018f0000-0000-7000-8000-0000000000aa".to_owned()),
             },
             #[cfg(feature = "actions")]
             AuditEvent::ActionAccepted {
@@ -247,6 +256,7 @@ mod tests {
                 engine: "docker".to_owned(),
                 action: "start".to_owned(),
                 reason: None,
+                idempotency_key: None,
             },
             #[cfg(feature = "actions")]
             AuditEvent::ActionRejected {
@@ -255,6 +265,7 @@ mod tests {
                 engine: "podman".to_owned(),
                 action: "remove".to_owned(),
                 reason: Some("read-only build".to_owned()),
+                idempotency_key: None,
             },
             AuditEvent::LogStreamOpened {
                 kind: "container".to_owned(),

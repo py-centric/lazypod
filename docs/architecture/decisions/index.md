@@ -13,3 +13,4 @@ this directory.
 | [ADR-0006](adr-0006-paired-token-authn.md) | Paired Bearer Tokens as Mandatory Authentication | ACCEPTED | 2026-08-24 |
 | [ADR-0007](adr-0007-rootless-podman-apiengines.md) | Rootless Podman via API-Backed Engines | NOT WRITTEN (outline) | 2026-08-24 |
 | [ADR-0008](adr-0008-rate-limiting-lockout.md) | Authentication Rate Limiting via In-Process Lockout Instead of slowapi | ACCEPTED (deviation) | 2026-08-25 |
+| [ADR-0009](adr-0009-error-format-problem-details.md) | RFC 7807 Problem Details as the REST Error Envelope | ACCEPTED | 2026-08-25 |

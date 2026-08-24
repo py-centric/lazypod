@@ -7,9 +7,11 @@
 //! feature is enabled at compile time. Every `/api/v1` route requires a
 //! Bearer token whose Argon2id hash is provisioned on first boot.
 
+pub mod auth;
 pub mod config;
 pub mod error;
 pub mod middleware;
+pub mod state;
 
 /// Crate display name used by the version endpoint.
 pub const SERVER_NAME: &str = "lazypod-server";

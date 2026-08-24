@@ -28,6 +28,17 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.dashboardTitle),
+        // PyCentric branding attribution rides under the toolbar title.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(22),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              l10n.builtByPyCentric,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: l10n.refreshTooltip,

@@ -7,7 +7,7 @@ use crate::app::forms::{
 };
 use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
-use crate::podman::ResourceAction;
+use lazypod_core::ResourceAction;
 
 /// Central keyboard event handler.
 pub fn handle_key(app: &mut App, key: KeyEvent) {

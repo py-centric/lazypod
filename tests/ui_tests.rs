@@ -1,6 +1,6 @@
 use lazypod::app::{App, CreateContainerForm, CreatePodForm, PendingAction, SearchImageForm, Tab};
-use lazypod::podman::{Container, Image, Network, Pod, ResourceAction, SearchResult, Volume};
 use lazypod::ui;
+use lazypod_core::{Container, Image, Network, Pod, ResourceAction, SearchResult, Volume};
 use ratatui::{backend::TestBackend, Terminal};
 
 fn setup_test_terminal(width: u16, height: u16) -> Terminal<TestBackend> {

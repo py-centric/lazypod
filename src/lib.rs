@@ -4,5 +4,4 @@
 pub mod action;
 pub mod app;
 pub mod events;
-pub mod podman;
 pub mod ui;

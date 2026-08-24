@@ -12,9 +12,10 @@ use tokio::sync::mpsc;
 
 use crate::action::Action;
 use crate::events::EventHandler;
-use crate::podman::{Container, EngineClient, Image, LocalEngines, Network, Pod, Volume};
 use crate::ui;
 pub use forms::*;
+use lazypod_core::engine::{EngineClient, LocalEngines};
+use lazypod_core::{Container, Image, Network, Pod, Volume};
 pub use state::{EngineView, PendingAction, Tab};
 
 /// Central application state holding resource inventories, form states, and UI navigation indices.
@@ -264,7 +265,7 @@ impl App {
                 .images
                 .iter()
                 .find(|i| i.id == id)
-                .map_or_else(Vec::new, super::podman::models::Image::get_names);
+                .map_or_else(Vec::new, lazypod_core::models::Image::get_names);
 
             for c in &self.running {
                 if c.image == id || c.id == id || image_names.contains(&c.image) {

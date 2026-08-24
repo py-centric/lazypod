@@ -1,7 +1,7 @@
 use crate::action::Action;
 use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
-use crate::podman::ResourceAction;
+use lazypod_core::ResourceAction;
 
 /// Dispatch asynchronous data query to refresh all containers, images, volumes, networks, and pods.
 pub fn trigger_refresh_data(app: &mut App) {

@@ -17,7 +17,9 @@ use crate::error::ApiError;
 use crate::state::AppState;
 
 use super::pagination::{query_pairs, ListParams, Paged};
-use super::support::{self, engine_scope, filter_by_engines, resource_ref, run_engine};
+use super::support::{
+    self, engine_scope, filter_by_engines, resource_ref, run_engine, validate_engine_filters,
+};
 use super::validators;
 
 // ─── Response payloads ──────────────────────────────────────────────────────
@@ -100,6 +102,7 @@ async fn list_containers(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<Paged<Container>>, ApiError> {
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
+    validate_engine_filters(state.ctx(), &params)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_containers(&scope)).await?;
     Ok(page(items, &params))
@@ -110,6 +113,7 @@ async fn list_images(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<Paged<Image>>, ApiError> {
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
+    validate_engine_filters(state.ctx(), &params)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_images(&scope)).await?;
     Ok(page(items, &params))
@@ -120,6 +124,7 @@ async fn list_volumes(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<Paged<Volume>>, ApiError> {
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
+    validate_engine_filters(state.ctx(), &params)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_volumes(&scope)).await?;
     Ok(page(items, &params))
@@ -130,6 +135,7 @@ async fn list_networks(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<Paged<Network>>, ApiError> {
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
+    validate_engine_filters(state.ctx(), &params)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_networks(&scope)).await?;
     Ok(page(items, &params))
@@ -140,6 +146,7 @@ async fn list_pods(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<Paged<Pod>>, ApiError> {
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
+    validate_engine_filters(state.ctx(), &params)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_pods(&scope)).await?;
     Ok(page(items, &params))

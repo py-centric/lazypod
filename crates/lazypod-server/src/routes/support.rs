@@ -52,13 +52,42 @@ use std::future::Future;
 
 /// Effective engine scope for a request: the explicit filter when present,
 /// otherwise every engine configured at startup.
+///
+/// Explicit filters are intersected with the startup-detected allowlist:
+/// an unknown value would otherwise flow into `Command::new(<engine>)` in
+/// the core engine layer, turning a query parameter into arbitrary binary
+/// execution. Unknown engines are rejected by the caller via
+/// [`unknown_engine_filter`].
 #[must_use]
 pub fn engine_scope<'a>(ctx: &'a CommandCtx, params: &'a ListParams) -> Cow<'a, [String]> {
     if params.engines.is_empty() {
         Cow::Borrowed(&ctx.engines)
     } else {
-        Cow::Owned(params.engines.clone())
+        Cow::Owned(
+            params
+                .engines
+                .iter()
+                .filter(|engine| ctx.engines.contains(engine))
+                .cloned()
+                .collect(),
+        )
     }
+}
+
+/// Reject requested engine filters that are not in the startup allowlist.
+///
+/// # Errors
+/// Returns [`ApiError::BadRequest`] naming the offending value.
+pub fn validate_engine_filters(ctx: &CommandCtx, params: &ListParams) -> Result<(), ApiError> {
+    for engine in &params.engines {
+        if !ctx.engines.contains(engine) {
+            return Err(ApiError::BadRequest(format!(
+                "unknown engine '{engine}'; configured engines: {}",
+                ctx.engines.join(", ")
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Resources carry their originating engine for attribution.

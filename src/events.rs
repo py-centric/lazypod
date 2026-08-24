@@ -52,6 +52,19 @@ impl EventHandler {
                         ) => {
                             let _ = sender_clone.send(Action::Redraw);
                         }
+                        Ok(CrosstermEvent::Paste(text)) => {
+                            // Forms are single-line text inputs: surface a
+                            // paste as one character event per codepoint so
+                            // existing handlers accept it unchanged.
+                            for ch in text.chars() {
+                                let _ = sender_clone.send(Action::Key(
+                                    crossterm::event::KeyEvent::new(
+                                        KeyCode::Char(ch),
+                                        KeyModifiers::empty(),
+                                    ),
+                                ));
+                            }
+                        }
                         _ => {}
                     }
                 }

@@ -12,7 +12,29 @@ use ratatui::{
 
 use crate::app::{App, EngineView};
 
+/// Centered 3-row band for the too-small notice.
+fn centered_message(area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
+    let row = area.height / 2;
+    ratatui::prelude::Rect {
+        x: area.x,
+        y: area.y + row.saturating_sub(1),
+        width: area.width,
+        height: 3.min(area.height),
+    }
+}
+
 pub fn draw(f: &mut Frame, app: &mut App) {
+    let area = f.size();
+    if area.height < 12 || area.width < 40 {
+        // Constitution UX resilience: never render a collapsed layout;
+        // tell the operator what is wrong instead.
+        let message = Paragraph::new("Terminal too small. Resize to at least 40x12.")
+            .style(Style::default().add_modifier(Modifier::BOLD))
+            .alignment(ratatui::layout::Alignment::Center);
+        let inner = centered_message(area);
+        f.render_widget(message, inner);
+        return;
+    }
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([

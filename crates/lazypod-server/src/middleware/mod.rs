@@ -3,6 +3,8 @@
 
 //! HTTP middleware stack pieces: request-id correlation and bearer auth.
 
+pub mod auth;
 pub mod request_id;
 
+pub use auth::require_bearer;
 pub use request_id::{current_request_id, is_valid_request_id, propagate, RequestId};

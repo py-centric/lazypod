@@ -1,6 +1,31 @@
 [workspace]
 resolver = "2"
-members = ["crates/lazypod-core"]
+members = ["crates/lazypod-core", "crates/lazypod-server"]
+
+[workspace.dependencies]
+lazypod-core = { path = "crates/lazypod-core" }
+anyhow = "1.0"
+argon2 = "0.5.3"
+axum = "0.8.9"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive"] }
+http = "1"
+http-body-util = "0.1"
+rand = "0.10"
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_urlencoded = "0.7"
+subtle = "2.6"
+thiserror = "1.0"
+tokio = { version = "1.36", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.25", features = ["v4", "v7"] }
+which = "8"
 
 [package]
 name = "lazypod"

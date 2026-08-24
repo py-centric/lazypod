@@ -37,6 +37,26 @@ clients from it.
 | Ad-hoc JSON endpoints documented in prose | Spec and handlers drift silently; no machine-readable basis for the additive-only rule; no codegen path for Flutter. |
 | Protobuf IDL as the contract (instead of OpenAPI) | Weaker curl/browser ergonomics for an internal tool; duplicates the contract system already chosen in ADR-0002's protocol decision. |
 
+## Operational & Observability Footprint
+
+Contract discipline is an operational control: spec changes must ship with
+handler code in the same change, and spec-vs-handler drift review is part of
+the PR gate. Generated Flutter clients pin consumers to additive evolution, so
+deprecations pace mobile rollout across one `server-v*` channel cycle.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: none in Rust; `contracts/api/v1/openapi.yaml` is data,
+not a dependency. Flutter-side client codegen uses the app's existing toolchain.
+OSI status: N/A (no third-party code introduced).
+
+## Migration Strategy
+
+Expand-Contract applied at the API level by policy: additions first (expand),
+deprecation across at least one `server-v*` channel cycle (contract), removal
+only after the cycle elapses. Breaking changes are contract violations until
+their deprecation window completes.
+
 ## Related
 
 - [adr-0002-purpose-built-axum-bridge.md](adr-0002-purpose-built-axum-bridge.md)

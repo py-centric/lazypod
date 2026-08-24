@@ -39,6 +39,26 @@ Off-host export remains an explicit TODO: evaluate journald-FSS, tailer-forwardi
 | Ship two binaries: readonly and full | Doubles the release matrix and invites configuration drift between artifacts; the Cargo feature achieves identical separation from one artifact and one channel. |
 | Exec behind additional hardening flags | Rejected permanently: exec equals shell access on rootful engines regardless of controls; outside product scope by definition. |
 
+## Operational & Observability Footprint
+
+Mutating routes fail closed with `503 audit_unavailable` when the sink is
+unwritable: storage degradation is, by design, visible downtime for mutations.
+Operations owns `/var/log/lazypod` (the only writable path under systemd
+`ProtectSystem=strict`), daily logrotate with 90 compressed rotations, and the
+weekly `audit-verify` chain check; off-host shipping remains an open TODO.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: sha2 (Apache-2.0 OR MIT) for hash chaining; JSONL
+serialization and timestamps use serde_json and chrono already in-tree. OSI
+status: permissive.
+
+## Migration Strategy
+
+Expand-Contract N/A for data: the audit chain appends monotonically from record
+zero. A deployment migration applies instead: enabling stop/start requires
+rebuilding and redeploying an `--features actions` artifact on its own cycle.
+
 ## Related
 
 - [adr-0002-purpose-built-axum-bridge.md](adr-0002-purpose-built-axum-bridge.md)

@@ -33,3 +33,4 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
 rstest = "0.24"
+lazypod-core = { path = "crates/lazypod-core", features = ["test-util"] }

@@ -13,6 +13,7 @@
 #![allow(clippy::module_name_repetitions)]
 
 pub mod chain;
+pub mod config;
 pub mod gate;
 pub mod redact;
 pub mod sink;

@@ -13,6 +13,7 @@ pub mod audit;
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod metrics;
 pub mod middleware;
 pub mod routes;
 pub mod state;

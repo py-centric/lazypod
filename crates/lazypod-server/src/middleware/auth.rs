@@ -13,10 +13,16 @@ use axum::http::header::AUTHORIZATION;
 use axum::middleware::Next;
 use axum::response::Response;
 
+use crate::audit::types::{AuditEvent, AuditRecord};
 use crate::error::ApiError;
+use crate::middleware::request_id::RequestId;
 use crate::state::AppState;
 
 /// Require a valid bearer token before the wrapped handler runs.
+///
+/// Every outcome is mirrored to the audit pipeline best-effort; the
+/// request id is inherited from the outermost middleware so audit lines
+/// correlate with responses and WS frames.
 ///
 /// # Errors
 /// Returns [`ApiError::Unauthorized`] when the credential is absent,
@@ -30,15 +36,59 @@ pub async fn require_bearer(
         .headers()
         .get(&AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(extract_bearer)
-        .ok_or_else(|| ApiError::Unauthorized("missing or malformed bearer token".to_owned()))?;
+        .and_then(extract_bearer);
 
-    if !state.auth().verify(presented) {
-        // Deliberately vague: never reveal why verification failed.
+    if presented.is_none() {
+        emit_auth_event(&state, &req, "missing_or_malformed");
+        return Err(ApiError::Unauthorized(
+            "missing or malformed bearer token".to_owned(),
+        ));
+    }
+
+    if !state.auth().verify(presented.unwrap_or_default()) {
+        // Deliberately vague to clients; the audit trail keeps the detail.
+        emit_auth_event(&state, &req, "bad_token");
         return Err(ApiError::Unauthorized("invalid credentials".to_owned()));
     }
 
+    emit_auth_event(&state, &req, "ok");
     Ok(next.run(req).await)
+}
+
+fn emit_auth_event(state: &AppState, req: &Request, reason: &str) {
+    let event = if reason == "ok" {
+        AuditEvent::AuthSuccess {
+            actor: "api-token".to_owned(),
+            auth_mode: "argon2id".to_owned(),
+        }
+    } else {
+        AuditEvent::AuthFailure {
+            actor: Some("unknown".to_owned()),
+            reason: reason.to_owned(),
+        }
+    };
+    if reason != "ok" {
+        crate::metrics::record_auth_failure(reason);
+    }
+    let request_id = req
+        .extensions()
+        .get::<RequestId>()
+        .map(|id| id.0.clone())
+        .unwrap_or_default();
+    let record = AuditRecord::pending(
+        request_id.parse().unwrap_or_else(|_| uuid::Uuid::now_v7()),
+        "api-token",
+        client_ip(req),
+        if reason == "ok" { "success" } else { "denied" },
+        event,
+    );
+    state.audit().emit_best_effort(record);
+}
+
+fn client_ip(req: &Request) -> String {
+    req.extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
 }
 
 /// Split an `Authorization` header into its bearer token.

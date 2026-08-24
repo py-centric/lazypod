@@ -66,3 +66,19 @@ jobs:
 
       - name: Run Tests
         run: cargo test ${{ matrix.packages }} ${{ matrix.features }} --verbose
+
+  coverage:
+    # Advisory until thresholds are tuned; see docs/project/MILESTONES.md M3.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked
+      - name: Coverage (server security modules)
+        run: |
+          cargo llvm-cov -p lazypod-server --features actions             --lib --tests --summary-only

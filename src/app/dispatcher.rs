@@ -1,5 +1,7 @@
 use crate::action::Action;
+use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
+use crate::podman::ResourceAction;
 
 /// Dispatch asynchronous data query to refresh all containers, images, volumes, networks, and pods.
 pub fn trigger_refresh_data(app: &mut App) {
@@ -204,17 +206,17 @@ pub fn trigger_inspect(app: &mut App) {
 }
 
 /// Request a resource action (e.g. stop, start, rm), asking for confirmation if destructive.
-pub fn handle_action(app: &mut App, action: &str) {
-    if action == "stop" || action == "rm" {
+pub fn handle_action(app: &mut App, action: ResourceAction) {
+    if action.destructive() {
         if let Some((tab, engine, id)) = app.get_selected_resource() {
-            app.pending_action = Some((tab, engine, id, action.to_string()));
+            app.pending_action = Some((tab, engine, id, PendingAction::Resource(action)));
             app.show_confirmation = true;
         }
         return;
     }
 
     if let Some((tab, engine, id)) = app.get_selected_resource() {
-        spawn_resource_action(app, tab, engine, id, action.to_string());
+        spawn_resource_action(app, tab, engine, id, action);
     }
 }
 
@@ -224,22 +226,28 @@ pub fn execute_resource_action(
     resource_type: Tab,
     engine: String,
     id: String,
-    action: String,
+    action: ResourceAction,
 ) {
     spawn_resource_action(app, resource_type, engine, id, action);
 }
 
 /// Spawn the async task for a resource action.
-pub fn spawn_resource_action(app: &App, tab: Tab, engine: String, id: String, action: String) {
+pub fn spawn_resource_action(
+    app: &App,
+    tab: Tab,
+    engine: String,
+    id: String,
+    action: ResourceAction,
+) {
     let client = app.engine_client.clone();
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
         let result = match tab {
-            Tab::Running | Tab::Stopped => client.action_container(&engine, &id, &action).await,
-            Tab::Images => client.action_image(&engine, &id, &action).await,
-            Tab::Volumes => client.action_volume(&engine, &id, &action).await,
-            Tab::Networks => client.action_network(&engine, &id, &action).await,
-            Tab::Pods => client.action_pod(&engine, &id, &action).await,
+            Tab::Running | Tab::Stopped => client.action_container(&engine, &id, action).await,
+            Tab::Images => client.action_image(&engine, &id, action).await,
+            Tab::Volumes => client.action_volume(&engine, &id, action).await,
+            Tab::Networks => client.action_network(&engine, &id, action).await,
+            Tab::Pods => client.action_pod(&engine, &id, action).await,
         };
         if let Some(tx) = tx {
             match result {

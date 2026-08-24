@@ -14,9 +14,8 @@ use crate::action::Action;
 use crate::events::EventHandler;
 use crate::podman::{Container, EngineClient, Image, LocalEngines, Network, Pod, Volume};
 use crate::ui;
-
 pub use forms::*;
-pub use state::{EngineView, Tab};
+pub use state::{EngineView, PendingAction, Tab};
 
 /// Central application state holding resource inventories, form states, and UI navigation indices.
 #[allow(clippy::struct_excessive_bools)]
@@ -50,7 +49,7 @@ pub struct App {
     pub direct_pull_form: Option<DirectPullForm>,
     pub configure_registries_form: Option<ConfigureRegistriesForm>,
     pub exec_form: Option<ExecForm>,
-    pub pending_action: Option<(Tab, String, String, String)>,
+    pub pending_action: Option<(Tab, String, String, PendingAction)>,
     pub available_engines: Vec<String>,
     pub action_tx: Option<mpsc::UnboundedSender<Action>>,
     pub status_message: Option<String>,
@@ -451,7 +450,7 @@ mod tests {
     use async_trait::async_trait;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-    use crate::podman::SearchResult;
+    use crate::podman::{ResourceAction, SearchResult};
 
     struct MockEngine;
 
@@ -512,7 +511,12 @@ mod tests {
         async fn get_pod_logs(&self, _engine: &str, _pod_id: &str) -> Result<Vec<String>> {
             Ok(vec!["mock pod logs".into()])
         }
-        async fn action_container(&self, _engine: &str, _id: &str, _action: &str) -> Result<()> {
+        async fn action_container(
+            &self,
+            _engine: &str,
+            _id: &str,
+            _action: ResourceAction,
+        ) -> Result<()> {
             Ok(())
         }
         async fn run_container(
@@ -551,16 +555,36 @@ mod tests {
         async fn pull_image(&self, _engine: &str, _image: &str) -> Result<()> {
             Ok(())
         }
-        async fn action_image(&self, _engine: &str, _id: &str, _action: &str) -> Result<()> {
+        async fn action_image(
+            &self,
+            _engine: &str,
+            _id: &str,
+            _action: ResourceAction,
+        ) -> Result<()> {
             Ok(())
         }
-        async fn action_volume(&self, _engine: &str, _name: &str, _action: &str) -> Result<()> {
+        async fn action_volume(
+            &self,
+            _engine: &str,
+            _name: &str,
+            _action: ResourceAction,
+        ) -> Result<()> {
             Ok(())
         }
-        async fn action_network(&self, _engine: &str, _id: &str, _action: &str) -> Result<()> {
+        async fn action_network(
+            &self,
+            _engine: &str,
+            _id: &str,
+            _action: ResourceAction,
+        ) -> Result<()> {
             Ok(())
         }
-        async fn action_pod(&self, _engine: &str, _id: &str, _action: &str) -> Result<()> {
+        async fn action_pod(
+            &self,
+            _engine: &str,
+            _id: &str,
+            _action: ResourceAction,
+        ) -> Result<()> {
             Ok(())
         }
         async fn get_container_inspect(&self, _engine: &str, _id: &str) -> Result<String> {

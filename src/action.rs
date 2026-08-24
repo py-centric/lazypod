@@ -1,6 +1,11 @@
 use crossterm::event::{KeyEvent, MouseEvent};
-use lazypod_core::{Container, Image, Network, Pod, SearchResult, Volume};
+use lazypod_core::event::CoreEvent;
 
+/// Terminal application action.
+///
+/// UI-internal events (tick, input, redraw) are carried natively; all
+/// engine-domain outcomes arrive wrapped in [`Action::Core`] as a
+/// serializable [`CoreEvent`].
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::enum_variant_names)]
 pub enum Action {
@@ -9,32 +14,11 @@ pub enum Action {
     Redraw,
     Key(KeyEvent),
     Mouse(MouseEvent),
-    DataRefreshed {
-        running: Vec<Container>,
-        stopped: Vec<Container>,
-        images: Vec<Image>,
-        volumes: Vec<Volume>,
-        networks: Vec<Network>,
-        pods: Vec<Pod>,
-    },
-    LogsRefreshed {
-        logs: Vec<String>,
-    },
-    SearchResults {
-        results: Vec<SearchResult>,
-    },
-    InspectResult {
-        output: String,
-    },
-    ImageHistoryRefreshed {
-        history: Vec<String>,
-    },
-    PruneComplete {
-        message: String,
-    },
-    PullComplete,
-    ActionComplete,
-    Error {
-        message: String,
-    },
+    Core(CoreEvent),
+}
+
+impl From<CoreEvent> for Action {
+    fn from(event: CoreEvent) -> Self {
+        Self::Core(event)
+    }
 }

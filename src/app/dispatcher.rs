@@ -1,7 +1,33 @@
 use crate::action::Action;
 use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
+use chrono::Utc;
+use lazypod_core::event::CoreEvent;
 use lazypod_core::ResourceAction;
+
+/// Flatten a query result into its value, reporting partial failure over the
+/// action channel and falling back to the provided default.
+fn flatten_or_report<T>(
+    result: anyhow::Result<T>,
+    label: &str,
+    tx: Option<&tokio::sync::mpsc::UnboundedSender<Action>>,
+    fallback: impl FnOnce() -> T,
+) -> T {
+    match result {
+        Ok(value) => value,
+        Err(e) => {
+            if let Some(tx) = tx {
+                let _ = tx.send(
+                    CoreEvent::Error {
+                        message: format!("{label}: {e}"),
+                    }
+                    .into(),
+                );
+            }
+            fallback()
+        }
+    }
+}
 
 /// Dispatch asynchronous data query to refresh all containers, images, volumes, networks, and pods.
 pub fn trigger_refresh_data(app: &mut App) {
@@ -20,68 +46,22 @@ pub fn trigger_refresh_data(app: &mut App) {
             client.get_pods(&engines)
         );
 
-        let (running, stopped) = match containers_res {
-            Ok(c) => (
-                c.iter().filter(|x| x.is_running()).cloned().collect(),
-                c.iter().filter(|x| !x.is_running()).cloned().collect(),
-            ),
-            Err(e) => {
-                if let Some(ref tx) = tx {
-                    let _ = tx.send(Action::Error {
-                        message: format!("Containers: {e}"),
-                    });
-                }
-                (Vec::new(), Vec::new())
-            }
-        };
+        let containers = flatten_or_report(containers_res, "Containers", tx.as_ref(), Vec::new);
+        let running: Vec<lazypod_core::Container> = containers
+            .iter()
+            .filter(|x| x.is_running())
+            .cloned()
+            .collect();
+        let stopped: Vec<lazypod_core::Container> = containers
+            .iter()
+            .filter(|x| !x.is_running())
+            .cloned()
+            .collect();
 
-        let images = match images_res {
-            Ok(v) => v,
-            Err(e) => {
-                if let Some(ref tx) = tx {
-                    let _ = tx.send(Action::Error {
-                        message: format!("Images: {e}"),
-                    });
-                }
-                Vec::new()
-            }
-        };
-
-        let volumes = match volumes_res {
-            Ok(v) => v,
-            Err(e) => {
-                if let Some(ref tx) = tx {
-                    let _ = tx.send(Action::Error {
-                        message: format!("Volumes: {e}"),
-                    });
-                }
-                Vec::new()
-            }
-        };
-
-        let networks = match networks_res {
-            Ok(v) => v,
-            Err(e) => {
-                if let Some(ref tx) = tx {
-                    let _ = tx.send(Action::Error {
-                        message: format!("Networks: {e}"),
-                    });
-                }
-                Vec::new()
-            }
-        };
-
-        let pods = match pods_res {
-            Ok(v) => v,
-            Err(e) => {
-                if let Some(ref tx) = tx {
-                    let _ = tx.send(Action::Error {
-                        message: format!("Pods: {e}"),
-                    });
-                }
-                Vec::new()
-            }
-        };
+        let images = flatten_or_report(images_res, "Images", tx.as_ref(), Vec::new);
+        let volumes = flatten_or_report(volumes_res, "Volumes", tx.as_ref(), Vec::new);
+        let networks = flatten_or_report(networks_res, "Networks", tx.as_ref(), Vec::new);
+        let pods = flatten_or_report(pods_res, "Pods", tx.as_ref(), Vec::new);
 
         tracing::debug!(
             "DataRefreshed: {} running, {} stopped, {} images, {} volumes, {} networks, {} pods",
@@ -94,14 +74,18 @@ pub fn trigger_refresh_data(app: &mut App) {
         );
 
         if let Some(tx) = tx {
-            let _ = tx.send(Action::DataRefreshed {
-                running,
-                stopped,
-                images,
-                volumes,
-                networks,
-                pods,
-            });
+            let _ = tx.send(
+                CoreEvent::Snapshot {
+                    running,
+                    stopped,
+                    images,
+                    volumes,
+                    networks,
+                    pods,
+                    generated_at: Utc::now(),
+                }
+                .into(),
+            );
         }
     });
 }
@@ -151,7 +135,7 @@ pub fn trigger_fetch_logs(app: &mut App) {
                     .unwrap_or_default()
             };
             if let Some(tx) = tx {
-                let _ = tx.send(Action::LogsRefreshed { logs });
+                let _ = tx.send(CoreEvent::LogsRefreshed { logs }.into());
             }
         });
     } else {
@@ -173,7 +157,7 @@ pub fn trigger_fetch_image_history(app: &mut App) {
                 .await
                 .unwrap_or_default();
             if let Some(tx) = tx {
-                let _ = tx.send(Action::ImageHistoryRefreshed { history });
+                let _ = tx.send(CoreEvent::ImageHistoryRefreshed { history }.into());
             }
         });
     } else {
@@ -192,12 +176,15 @@ pub fn trigger_inspect(app: &mut App) {
             if let Some(tx) = tx {
                 match result {
                     Ok(output) => {
-                        let _ = tx.send(Action::InspectResult { output });
+                        let _ = tx.send(CoreEvent::InspectResult { output }.into());
                     }
                     Err(e) => {
-                        let _ = tx.send(Action::Error {
-                            message: e.to_string(),
-                        });
+                        let _ = tx.send(
+                            CoreEvent::Error {
+                                message: e.to_string(),
+                            }
+                            .into(),
+                        );
                     }
                 }
             }
@@ -252,12 +239,15 @@ pub fn spawn_resource_action(
         if let Some(tx) = tx {
             match result {
                 Ok(()) => {
-                    let _ = tx.send(Action::ActionComplete);
+                    let _ = tx.send(CoreEvent::ActionComplete.into());
                 }
                 Err(e) => {
-                    let _ = tx.send(Action::Error {
-                        message: e.to_string(),
-                    });
+                    let _ = tx.send(
+                        CoreEvent::Error {
+                            message: e.to_string(),
+                        }
+                        .into(),
+                    );
                 }
             }
         }
@@ -286,12 +276,15 @@ pub fn submit_create_container(app: &mut App) {
                 if let Some(tx) = tx {
                     match result {
                         Ok(()) => {
-                            let _ = tx.send(Action::ActionComplete);
+                            let _ = tx.send(CoreEvent::ActionComplete.into());
                         }
                         Err(e) => {
-                            let _ = tx.send(Action::Error {
-                                message: e.to_string(),
-                            });
+                            let _ = tx.send(
+                                CoreEvent::Error {
+                                    message: e.to_string(),
+                                }
+                                .into(),
+                            );
                         }
                     }
                 }
@@ -323,12 +316,15 @@ pub fn submit_create_pod(app: &mut App) {
             if let Some(tx) = tx {
                 match result {
                     Ok(()) => {
-                        let _ = tx.send(Action::ActionComplete);
+                        let _ = tx.send(CoreEvent::ActionComplete.into());
                     }
                     Err(e) => {
-                        let _ = tx.send(Action::Error {
-                            message: e.to_string(),
-                        });
+                        let _ = tx.send(
+                            CoreEvent::Error {
+                                message: e.to_string(),
+                            }
+                            .into(),
+                        );
                     }
                 }
             }
@@ -345,7 +341,7 @@ pub fn pull_image_direct(app: &mut App, img: String) {
     tokio::spawn(async move {
         let _ = client.pull_image(&target, &img).await;
         if let Some(tx) = tx {
-            let _ = tx.send(Action::PullComplete);
+            let _ = tx.send(CoreEvent::PullComplete.into());
         }
     });
 }
@@ -361,7 +357,7 @@ pub fn search_images(app: &mut App, query: String) {
     tokio::spawn(async move {
         if let Ok(results) = client.search_images(&engines, &query).await {
             if let Some(tx) = tx {
-                let _ = tx.send(Action::SearchResults { results });
+                let _ = tx.send(CoreEvent::SearchResults { results }.into());
             }
         }
     });
@@ -374,7 +370,7 @@ pub fn configure_registries(app: &mut App, registries: String) {
     tokio::spawn(async move {
         let _ = client.configure_registries(&registries).await;
         if let Some(tx) = tx {
-            let _ = tx.send(Action::ActionComplete);
+            let _ = tx.send(CoreEvent::ActionComplete.into());
         }
     });
     app.configure_registries_form = None;
@@ -390,12 +386,15 @@ pub fn trigger_prune_images(app: &App, all: bool) {
         if let Some(tx) = tx {
             match result {
                 Ok(msg) => {
-                    let _ = tx.send(Action::PruneComplete { message: msg });
+                    let _ = tx.send(CoreEvent::PruneComplete { message: msg }.into());
                 }
                 Err(e) => {
-                    let _ = tx.send(Action::Error {
-                        message: e.to_string(),
-                    });
+                    let _ = tx.send(
+                        CoreEvent::Error {
+                            message: e.to_string(),
+                        }
+                        .into(),
+                    );
                 }
             }
         }
@@ -419,12 +418,15 @@ pub fn submit_tag_image(app: &mut App) {
                 if let Some(tx) = tx {
                     match result {
                         Ok(()) => {
-                            let _ = tx.send(Action::ActionComplete);
+                            let _ = tx.send(CoreEvent::ActionComplete.into());
                         }
                         Err(e) => {
-                            let _ = tx.send(Action::Error {
-                                message: e.to_string(),
-                            });
+                            let _ = tx.send(
+                                CoreEvent::Error {
+                                    message: e.to_string(),
+                                }
+                                .into(),
+                            );
                         }
                     }
                 }

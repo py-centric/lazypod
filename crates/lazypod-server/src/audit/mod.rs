@@ -12,4 +12,6 @@
 // repetition lint for this subtree only.
 #![allow(clippy::module_name_repetitions)]
 
+pub mod chain;
+pub mod sink;
 pub mod types;

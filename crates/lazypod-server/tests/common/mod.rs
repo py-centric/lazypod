@@ -210,7 +210,7 @@ pub fn fixed_engine_app() -> Router {
         let verifier = AuthVerifier::from_stored_hash(phc);
         let state = AppState::new(
             Arc::new(FixedAttributionEngine),
-            vec!["mock".to_owned()],
+            vec!["fixed".to_owned(), "spare".to_owned()],
             verifier,
         );
         lazypod_server::routes::build_router(state)

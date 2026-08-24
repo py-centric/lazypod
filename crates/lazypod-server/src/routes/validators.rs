@@ -60,9 +60,9 @@ pub fn parse_tail(raw: Option<&str>) -> Result<usize, ApiError> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_TAIL);
     };
-    let parsed = raw
-        .parse::<usize>()
-        .map_err(|_| ApiError::BadRequest(format!("tail must be a non-negative integer, got {raw:?}")))?;
+    let parsed = raw.parse::<usize>().map_err(|_| {
+        ApiError::BadRequest(format!("tail must be a non-negative integer, got {raw:?}"))
+    })?;
     Ok(parsed.min(MAX_TAIL))
 }
 
@@ -126,7 +126,13 @@ mod tests {
         assert_eq!(parse_tail(Some("42")).expect("valid tail"), 42);
         assert_eq!(parse_tail(Some("9999")).expect("clamped"), MAX_TAIL);
         assert_eq!(parse_tail(Some("0")).expect("zero allowed"), 0);
-        assert!(matches!(parse_tail(Some("-1")), Err(ApiError::BadRequest(_))));
-        assert!(matches!(parse_tail(Some("abc")), Err(ApiError::BadRequest(_))));
+        assert!(matches!(
+            parse_tail(Some("-1")),
+            Err(ApiError::BadRequest(_))
+        ));
+        assert!(matches!(
+            parse_tail(Some("abc")),
+            Err(ApiError::BadRequest(_))
+        ));
     }
 }

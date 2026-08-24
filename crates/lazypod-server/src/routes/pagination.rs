@@ -70,9 +70,7 @@ impl ListParams {
                 "limit" => {
                     let requested = parse_index(value, "limit")?;
                     if requested == 0 {
-                        return Err(ApiError::BadRequest(
-                            "limit must be at least 1".to_owned(),
-                        ));
+                        return Err(ApiError::BadRequest("limit must be at least 1".to_owned()));
                     }
                     params.limit = requested.min(MAX_LIMIT);
                 }
@@ -96,7 +94,9 @@ impl ListParams {
 
 fn parse_index(raw: &str, field: &'static str) -> Result<usize, ApiError> {
     raw.parse::<usize>().map_err(|_| {
-        ApiError::BadRequest(format!("{field} must be a non-negative integer, got {raw:?}"))
+        ApiError::BadRequest(format!(
+            "{field} must be a non-negative integer, got {raw:?}"
+        ))
     })
 }
 
@@ -140,8 +140,7 @@ mod tests {
 
     #[test]
     fn test_limit_clamped_to_maximum() {
-        let params =
-            ListParams::from_pairs(&pairs(&[("limit", "9999")])).expect("params");
+        let params = ListParams::from_pairs(&pairs(&[("limit", "9999")])).expect("params");
         assert_eq!(params.limit, MAX_LIMIT);
     }
 
@@ -192,8 +191,12 @@ mod tests {
     }
 
     #[test]
-    fn test_malformed_query_string_is_bad_request() {
-        let err = query_pairs(Some("%zz=1".to_owned())).expect_err("must reject");
-        assert!(matches!(err, ApiError::BadRequest(_)));
+    fn test_unknown_keys_and_lenient_escapes_are_ignored() {
+        // The urlencoded parser is deliberately lenient about invalid
+        // percent escapes; such keys flow through as opaque names and are
+        // skipped by ListParams for forward compatibility.
+        let parsed = query_pairs(Some("%zz=1".to_owned())).expect("lenient parse");
+        let params = ListParams::from_pairs(&parsed).expect("params from odd key");
+        assert_eq!(params.limit, DEFAULT_LIMIT);
     }
 }

@@ -16,9 +16,7 @@ use crate::error::ApiError;
 use crate::state::AppState;
 
 use super::pagination::{query_pairs, ListParams, Paged};
-use super::support::{
-    engine_scope, filter_by_engines, resource_ref, run_engine,
-};
+use super::support::{self, engine_scope, filter_by_engines, resource_ref, run_engine};
 use super::validators;
 
 // ─── Response payloads ──────────────────────────────────────────────────────
@@ -103,7 +101,7 @@ async fn list_containers(
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_containers(&scope)).await?;
-    page(items, &params)
+    Ok(page(items, &params))
 }
 
 async fn list_images(
@@ -113,7 +111,7 @@ async fn list_images(
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_images(&scope)).await?;
-    page(items, &params)
+    Ok(page(items, &params))
 }
 
 async fn list_volumes(
@@ -123,7 +121,7 @@ async fn list_volumes(
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_volumes(&scope)).await?;
-    page(items, &params)
+    Ok(page(items, &params))
 }
 
 async fn list_networks(
@@ -133,7 +131,7 @@ async fn list_networks(
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_networks(&scope)).await?;
-    page(items, &params)
+    Ok(page(items, &params))
 }
 
 async fn list_pods(
@@ -143,7 +141,7 @@ async fn list_pods(
     let params = ListParams::from_pairs(&query_pairs(raw_query)?)?;
     let scope = engine_scope(state.ctx(), &params);
     let items = run_engine(state.ctx().client.get_pods(&scope)).await?;
-    page(items, &params)
+    Ok(page(items, &params))
 }
 
 async fn container_logs(
@@ -205,10 +203,10 @@ async fn search_images(
     Ok(Json(SearchResponse { results }))
 }
 
-fn page<T>(items: Vec<T>, params: &ListParams) -> Result<Json<Paged<T>>, ApiError> {
-    Ok(Json(Paged::new(
+fn page<T: support::HasEngine>(items: Vec<T>, params: &ListParams) -> Json<Paged<T>> {
+    Json(Paged::new(
         filter_by_engines(items, params),
         params.offset,
         params.limit,
-    )))
+    ))
 }

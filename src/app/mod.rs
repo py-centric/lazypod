@@ -46,7 +46,7 @@ pub struct App {
     pub logs_state: ListState,
     pub pending_exec: Option<(String, String)>, // (engine, id)
     pub engine_view: EngineView,
-    pub engine_client: Arc<Box<dyn EngineClient>>,
+    pub engine_client: Arc<dyn EngineClient>,
     pub show_help_tooltip: bool,
     pub direct_pull_form: Option<DirectPullForm>,
     pub configure_registries_form: Option<ConfigureRegistriesForm>,
@@ -117,7 +117,7 @@ impl App {
             logs_state: ListState::default(),
             pending_exec: None,
             engine_view: EngineView::Both,
-            engine_client: Arc::new(Box::new(LocalEngines)),
+            engine_client: Arc::new(LocalEngines),
             show_help_tooltip: false,
             direct_pull_form: None,
             configure_registries_form: None,
@@ -149,7 +149,7 @@ impl App {
     #[must_use]
     pub fn with_client(client: Box<dyn EngineClient>) -> Self {
         let mut app = Self::new();
-        app.engine_client = Arc::new(client);
+        app.engine_client = Arc::from(client);
         app
     }
 

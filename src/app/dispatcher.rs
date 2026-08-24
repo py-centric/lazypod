@@ -1,142 +1,138 @@
+use std::sync::Arc;
+
 use crate::action::Action;
 use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
-use chrono::Utc;
+use lazypod_core::command::{self, CommandCtx};
 use lazypod_core::event::CoreEvent;
-use lazypod_core::ResourceAction;
+use lazypod_core::{EngineClient, ResourceAction, ResourceKind, ResourceRef};
 
-/// Flatten a query result into its value, reporting partial failure over the
-/// action channel and falling back to the provided default.
-fn flatten_or_report<T>(
-    result: anyhow::Result<T>,
-    label: &str,
-    tx: Option<&tokio::sync::mpsc::UnboundedSender<Action>>,
-    fallback: impl FnOnce() -> T,
-) -> T {
-    match result {
-        Ok(value) => value,
-        Err(e) => {
-            if let Some(tx) = tx {
-                let _ = tx.send(
-                    CoreEvent::Error {
-                        message: format!("{label}: {e}"),
-                    }
-                    .into(),
-                );
-            }
-            fallback()
-        }
+/// Number of log lines fetched per snapshot (matches historical behaviour).
+const LOG_TAIL: usize = 50;
+
+/// Build a headless [`CommandCtx`] from current application state.
+fn build_ctx(app: &App) -> CommandCtx {
+    CommandCtx::new(
+        Arc::clone(&app.engine_client) as Arc<dyn EngineClient>,
+        app.get_active_engines(),
+    )
+}
+
+/// Map a resource tab to the kind of resource it lists.
+#[must_use]
+fn kind_for_tab(tab: &Tab) -> ResourceKind {
+    match tab {
+        Tab::Running | Tab::Stopped => ResourceKind::Container,
+        Tab::Images => ResourceKind::Image,
+        Tab::Volumes => ResourceKind::Volume,
+        Tab::Networks => ResourceKind::Network,
+        Tab::Pods => ResourceKind::Pod,
     }
 }
 
-/// Dispatch asynchronous data query to refresh all containers, images, volumes, networks, and pods.
+/// Send one event over the action channel, ignoring closed receivers.
+fn send(tx: Option<&tokio::sync::mpsc::UnboundedSender<Action>>, event: CoreEvent) {
+    if let Some(sender) = tx {
+        let _ = sender.send(event.into());
+    }
+}
+
+/// Dispatch asynchronous data query to refresh all containers, images,
+/// volumes, networks, and pods.
 pub fn trigger_refresh_data(app: &mut App) {
-    let engines = app.get_active_engines();
-    let client = app.engine_client.clone();
+    let ctx = build_ctx(app);
     let tx = app.action_tx.clone();
 
-    tracing::debug!("Triggering data refresh for engines: {engines:?}");
+    tracing::debug!("Triggering data refresh for engines: {:?}", ctx.engines);
 
     tokio::spawn(async move {
-        let (containers_res, images_res, volumes_res, networks_res, pods_res) = tokio::join!(
-            client.get_containers(&engines),
-            client.get_images(&engines),
-            client.get_volumes(&engines),
-            client.get_networks(&engines),
-            client.get_pods(&engines)
-        );
-
-        let containers = flatten_or_report(containers_res, "Containers", tx.as_ref(), Vec::new);
-        let running: Vec<lazypod_core::Container> = containers
-            .iter()
-            .filter(|x| x.is_running())
-            .cloned()
-            .collect();
-        let stopped: Vec<lazypod_core::Container> = containers
-            .iter()
-            .filter(|x| !x.is_running())
-            .cloned()
-            .collect();
-
-        let images = flatten_or_report(images_res, "Images", tx.as_ref(), Vec::new);
-        let volumes = flatten_or_report(volumes_res, "Volumes", tx.as_ref(), Vec::new);
-        let networks = flatten_or_report(networks_res, "Networks", tx.as_ref(), Vec::new);
-        let pods = flatten_or_report(pods_res, "Pods", tx.as_ref(), Vec::new);
+        let (data, partial_errors) = match command::snapshot(&ctx).await {
+            Ok(result) => result,
+            Err(e) => {
+                send(
+                    tx.as_ref(),
+                    CoreEvent::Error {
+                        message: e.to_string(),
+                    },
+                );
+                return;
+            }
+        };
+        for message in partial_errors {
+            tracing::warn!("Partial refresh failure: {message}");
+            send(tx.as_ref(), CoreEvent::Error { message });
+        }
 
         tracing::debug!(
             "DataRefreshed: {} running, {} stopped, {} images, {} volumes, {} networks, {} pods",
-            running.len(),
-            stopped.len(),
-            images.len(),
-            volumes.len(),
-            networks.len(),
-            pods.len()
+            data.running.len(),
+            data.stopped.len(),
+            data.images.len(),
+            data.volumes.len(),
+            data.networks.len(),
+            data.pods.len()
         );
 
-        if let Some(tx) = tx {
-            let _ = tx.send(
-                CoreEvent::Snapshot {
-                    running,
-                    stopped,
-                    images,
-                    volumes,
-                    networks,
-                    pods,
-                    generated_at: Utc::now(),
-                }
-                .into(),
-            );
-        }
+        send(
+            tx.as_ref(),
+            CoreEvent::Snapshot {
+                generated_at: data.generated_at,
+                running: data.running,
+                stopped: data.stopped,
+                images: data.images,
+                volumes: data.volumes,
+                networks: data.networks,
+                pods: data.pods,
+            },
+        );
     });
 }
 
-/// Fetch logs for the currently selected container or pod, or image history if on images tab.
+/// Fetch logs for the currently selected container or pod, or image history
+/// if on images tab.
 pub fn trigger_fetch_logs(app: &mut App) {
     if matches!(app.active_tab, Tab::Images) {
         trigger_fetch_image_history(app);
         return;
     }
 
-    let (engine, id, is_pod) = match app.active_tab {
-        Tab::Running => {
-            if let Some(c) = app.running.get(app.selected_index) {
-                (Some(c.engine.clone()), Some(c.id.clone()), false)
-            } else {
-                (None, None, false)
-            }
-        }
-        Tab::Stopped => {
-            if let Some(c) = app.stopped.get(app.selected_index) {
-                (Some(c.engine.clone()), Some(c.id.clone()), false)
-            } else {
-                (None, None, false)
-            }
-        }
-        Tab::Pods => {
-            if let Some(p) = app.pods.get(app.selected_index) {
-                (Some(p.engine.clone()), Some(p.id.clone()), true)
-            } else {
-                (None, None, false)
-            }
-        }
-        _ => (None, None, false),
+    let reference = match app.active_tab {
+        Tab::Running => app
+            .running
+            .get(app.selected_index)
+            .map(|c| (c.engine.clone(), c.id.clone(), false)),
+        Tab::Stopped => app
+            .stopped
+            .get(app.selected_index)
+            .map(|c| (c.engine.clone(), c.id.clone(), false)),
+        Tab::Pods => app
+            .pods
+            .get(app.selected_index)
+            .map(|p| (p.engine.clone(), p.id.clone(), true)),
+        _ => None,
     };
 
-    if let (Some(engine), Some(id)) = (engine, id) {
-        let client = app.engine_client.clone();
+    if let Some((engine, id, is_pod)) = reference {
+        let kind = if is_pod {
+            ResourceKind::Pod
+        } else {
+            ResourceKind::Container
+        };
+        let reference = ResourceRef { kind, engine, id };
+        let ctx = build_ctx(app);
         let tx = app.action_tx.clone();
         tokio::spawn(async move {
+            // Log fetch failures degrade to an empty snapshot (historical).
             let logs = if is_pod {
-                client.get_pod_logs(&engine, &id).await.unwrap_or_default()
+                command::pod_logs(&ctx, &reference, LOG_TAIL)
+                    .await
+                    .unwrap_or_default()
             } else {
-                client
-                    .get_container_logs(&engine, &id)
+                command::container_logs(&ctx, &reference, LOG_TAIL)
                     .await
                     .unwrap_or_default()
             };
-            if let Some(tx) = tx {
-                let _ = tx.send(CoreEvent::LogsRefreshed { logs }.into());
-            }
+            send(tx.as_ref(), CoreEvent::LogsRefreshed { logs });
         });
     } else {
         app.container_logs.clear();
@@ -147,18 +143,18 @@ pub fn trigger_fetch_logs(app: &mut App) {
 /// Fetch layer history for the currently selected image.
 pub fn trigger_fetch_image_history(app: &mut App) {
     if let Some(img) = app.get_filtered_images().get(app.selected_index) {
-        let engine = img.engine.clone();
-        let id = img.id.clone();
-        let client = app.engine_client.clone();
+        let reference = ResourceRef {
+            kind: ResourceKind::Image,
+            engine: img.engine.clone(),
+            id: img.id.clone(),
+        };
+        let ctx = build_ctx(app);
         let tx = app.action_tx.clone();
         tokio::spawn(async move {
-            let history = client
-                .get_image_history(&engine, &id)
+            let history = command::image_history(&ctx, &reference)
                 .await
                 .unwrap_or_default();
-            if let Some(tx) = tx {
-                let _ = tx.send(CoreEvent::ImageHistoryRefreshed { history }.into());
-            }
+            send(tx.as_ref(), CoreEvent::ImageHistoryRefreshed { history });
         });
     } else {
         app.image_history.clear();
@@ -167,32 +163,30 @@ pub fn trigger_fetch_image_history(app: &mut App) {
 
 /// Trigger an inspect query for the currently selected resource.
 pub fn trigger_inspect(app: &mut App) {
-    let resource = app.get_selected_resource();
-    if let Some((_, engine, id)) = resource {
-        let client = app.engine_client.clone();
+    if let Some((tab, engine, id)) = app.get_selected_resource() {
+        let reference = ResourceRef {
+            kind: kind_for_tab(&tab),
+            engine,
+            id,
+        };
+        let ctx = build_ctx(app);
         let tx = app.action_tx.clone();
         tokio::spawn(async move {
-            let result = client.get_container_inspect(&engine, &id).await;
-            if let Some(tx) = tx {
-                match result {
-                    Ok(output) => {
-                        let _ = tx.send(CoreEvent::InspectResult { output }.into());
-                    }
-                    Err(e) => {
-                        let _ = tx.send(
-                            CoreEvent::Error {
-                                message: e.to_string(),
-                            }
-                            .into(),
-                        );
-                    }
-                }
+            match command::inspect(&ctx, &reference).await {
+                Ok(output) => send(tx.as_ref(), CoreEvent::InspectResult { output }),
+                Err(e) => send(
+                    tx.as_ref(),
+                    CoreEvent::Error {
+                        message: e.to_string(),
+                    },
+                ),
             }
         });
     }
 }
 
-/// Request a resource action (e.g. stop, start, rm), asking for confirmation if destructive.
+/// Request a resource action (e.g. stop, start, rm), asking for confirmation
+/// if destructive.
 pub fn handle_action(app: &mut App, action: ResourceAction) {
     if action.destructive() {
         if let Some((tab, engine, id)) = app.get_selected_resource() {
@@ -203,14 +197,14 @@ pub fn handle_action(app: &mut App, action: ResourceAction) {
     }
 
     if let Some((tab, engine, id)) = app.get_selected_resource() {
-        spawn_resource_action(app, tab, engine, id, action);
+        spawn_resource_action(app, &tab, engine, id, action);
     }
 }
 
 /// Execute a confirmed resource action.
 pub fn execute_resource_action(
     app: &App,
-    resource_type: Tab,
+    resource_type: &Tab,
     engine: String,
     id: String,
     action: ResourceAction,
@@ -221,35 +215,27 @@ pub fn execute_resource_action(
 /// Spawn the async task for a resource action.
 pub fn spawn_resource_action(
     app: &App,
-    tab: Tab,
+    tab: &Tab,
     engine: String,
     id: String,
     action: ResourceAction,
 ) {
-    let client = app.engine_client.clone();
+    let reference = ResourceRef {
+        kind: kind_for_tab(tab),
+        engine,
+        id,
+    };
+    let ctx = build_ctx(app);
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
-        let result = match tab {
-            Tab::Running | Tab::Stopped => client.action_container(&engine, &id, action).await,
-            Tab::Images => client.action_image(&engine, &id, action).await,
-            Tab::Volumes => client.action_volume(&engine, &id, action).await,
-            Tab::Networks => client.action_network(&engine, &id, action).await,
-            Tab::Pods => client.action_pod(&engine, &id, action).await,
-        };
-        if let Some(tx) = tx {
-            match result {
-                Ok(()) => {
-                    let _ = tx.send(CoreEvent::ActionComplete.into());
-                }
-                Err(e) => {
-                    let _ = tx.send(
-                        CoreEvent::Error {
-                            message: e.to_string(),
-                        }
-                        .into(),
-                    );
-                }
-            }
+        match command::apply_action(&ctx, &reference, action).await {
+            Ok(()) => send(tx.as_ref(), CoreEvent::ActionComplete),
+            Err(e) => send(
+                tx.as_ref(),
+                CoreEvent::Error {
+                    message: e.to_string(),
+                },
+            ),
         }
     });
 }
@@ -259,7 +245,7 @@ pub fn submit_create_container(app: &mut App) {
     if let Some(form) = app.create_container_form.take() {
         if let Some(img) = app.images.get(app.selected_index) {
             let target_engine = img.engine.clone();
-            let client = app.engine_client.clone();
+            let client = Arc::clone(&app.engine_client);
             let tx = app.action_tx.clone();
             let img_id = img.id.clone();
             tokio::spawn(async move {
@@ -273,20 +259,14 @@ pub fn submit_create_container(app: &mut App) {
                         &form.command,
                     )
                     .await;
-                if let Some(tx) = tx {
-                    match result {
-                        Ok(()) => {
-                            let _ = tx.send(CoreEvent::ActionComplete.into());
-                        }
-                        Err(e) => {
-                            let _ = tx.send(
-                                CoreEvent::Error {
-                                    message: e.to_string(),
-                                }
-                                .into(),
-                            );
-                        }
-                    }
+                match result {
+                    Ok(()) => send(tx.as_ref(), CoreEvent::ActionComplete),
+                    Err(e) => send(
+                        tx.as_ref(),
+                        CoreEvent::Error {
+                            message: e.to_string(),
+                        },
+                    ),
                 }
             });
         }
@@ -297,7 +277,7 @@ pub fn submit_create_container(app: &mut App) {
 pub fn submit_create_pod(app: &mut App) {
     if let Some(form) = app.create_pod_form.take() {
         let engine = app.get_default_target_engine();
-        let client = app.engine_client.clone();
+        let client = Arc::clone(&app.engine_client);
         let tx = app.action_tx.clone();
 
         let mut shares = Vec::new();
@@ -313,20 +293,14 @@ pub fn submit_create_pod(app: &mut App) {
             let result = client
                 .create_pod(&engine, &form.name, &form.network, &share_str)
                 .await;
-            if let Some(tx) = tx {
-                match result {
-                    Ok(()) => {
-                        let _ = tx.send(CoreEvent::ActionComplete.into());
-                    }
-                    Err(e) => {
-                        let _ = tx.send(
-                            CoreEvent::Error {
-                                message: e.to_string(),
-                            }
-                            .into(),
-                        );
-                    }
-                }
+            match result {
+                Ok(()) => send(tx.as_ref(), CoreEvent::ActionComplete),
+                Err(e) => send(
+                    tx.as_ref(),
+                    CoreEvent::Error {
+                        message: e.to_string(),
+                    },
+                ),
             }
         });
     }
@@ -336,13 +310,11 @@ pub fn submit_create_pod(app: &mut App) {
 pub fn pull_image_direct(app: &mut App, img: String) {
     app.is_pulling = true;
     let target = app.get_default_target_engine();
-    let client = app.engine_client.clone();
+    let client = Arc::clone(&app.engine_client);
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
         let _ = client.pull_image(&target, &img).await;
-        if let Some(tx) = tx {
-            let _ = tx.send(CoreEvent::PullComplete.into());
-        }
+        send(tx.as_ref(), CoreEvent::PullComplete);
     });
 }
 
@@ -351,27 +323,22 @@ pub fn search_images(app: &mut App, query: String) {
     if let Some(form) = &mut app.search_image_form {
         form.is_searching = true;
     }
-    let engines = app.get_active_engines();
-    let client = app.engine_client.clone();
+    let ctx = build_ctx(app);
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
-        if let Ok(results) = client.search_images(&engines, &query).await {
-            if let Some(tx) = tx {
-                let _ = tx.send(CoreEvent::SearchResults { results }.into());
-            }
+        if let Ok(results) = command::search_images(&ctx, &query).await {
+            send(tx.as_ref(), CoreEvent::SearchResults { results });
         }
     });
 }
 
 /// Configure unqualified search registries task.
 pub fn configure_registries(app: &mut App, registries: String) {
-    let client = app.engine_client.clone();
+    let client = Arc::clone(&app.engine_client);
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
         let _ = client.configure_registries(&registries).await;
-        if let Some(tx) = tx {
-            let _ = tx.send(CoreEvent::ActionComplete.into());
-        }
+        send(tx.as_ref(), CoreEvent::ActionComplete);
     });
     app.configure_registries_form = None;
 }
@@ -379,24 +346,18 @@ pub fn configure_registries(app: &mut App, registries: String) {
 /// Prune images task (dangling only or all unused).
 pub fn trigger_prune_images(app: &App, all: bool) {
     let engines = app.get_active_engines();
-    let client = app.engine_client.clone();
+    let client = Arc::clone(&app.engine_client);
     let tx = app.action_tx.clone();
     tokio::spawn(async move {
         let result = client.prune_images(&engines, all).await;
-        if let Some(tx) = tx {
-            match result {
-                Ok(msg) => {
-                    let _ = tx.send(CoreEvent::PruneComplete { message: msg }.into());
-                }
-                Err(e) => {
-                    let _ = tx.send(
-                        CoreEvent::Error {
-                            message: e.to_string(),
-                        }
-                        .into(),
-                    );
-                }
-            }
+        match result {
+            Ok(msg) => send(tx.as_ref(), CoreEvent::PruneComplete { message: msg }),
+            Err(e) => send(
+                tx.as_ref(),
+                CoreEvent::Error {
+                    message: e.to_string(),
+                },
+            ),
         }
     });
 }
@@ -411,24 +372,18 @@ pub fn submit_tag_image(app: &mut App) {
         if let Some(img) = app.get_filtered_images().get(app.selected_index) {
             let engine = img.engine.clone();
             let id = img.id.clone();
-            let client = app.engine_client.clone();
+            let client = Arc::clone(&app.engine_client);
             let tx = app.action_tx.clone();
             tokio::spawn(async move {
                 let result = client.tag_image(&engine, &id, &tag).await;
-                if let Some(tx) = tx {
-                    match result {
-                        Ok(()) => {
-                            let _ = tx.send(CoreEvent::ActionComplete.into());
-                        }
-                        Err(e) => {
-                            let _ = tx.send(
-                                CoreEvent::Error {
-                                    message: e.to_string(),
-                                }
-                                .into(),
-                            );
-                        }
-                    }
+                match result {
+                    Ok(()) => send(tx.as_ref(), CoreEvent::ActionComplete),
+                    Err(e) => send(
+                        tx.as_ref(),
+                        CoreEvent::Error {
+                            message: e.to_string(),
+                        },
+                    ),
                 }
             });
         }

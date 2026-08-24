@@ -67,10 +67,20 @@ impl EngineClient for MockEngine {
     async fn get_pods(&self, _engines: &[String]) -> Result<Vec<Pod>> {
         Ok(vec![])
     }
-    async fn get_container_logs(&self, _engine: &str, _id: &str) -> Result<Vec<String>> {
+    async fn get_container_logs(
+        &self,
+        _engine: &str,
+        _id: &str,
+        _tail: usize,
+    ) -> Result<Vec<String>> {
         Ok(vec!["mock logs".into()])
     }
-    async fn get_pod_logs(&self, _engine: &str, _pod_id: &str) -> Result<Vec<String>> {
+    async fn get_pod_logs(
+        &self,
+        _engine: &str,
+        _pod_id: &str,
+        _tail: usize,
+    ) -> Result<Vec<String>> {
         Ok(vec!["mock pod logs".into()])
     }
     async fn action_container(

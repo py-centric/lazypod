@@ -326,7 +326,7 @@ fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
                     PendingAction::Resource(resource_action) => {
                         dispatcher::execute_resource_action(
                             app,
-                            resource_type,
+                            &resource_type,
                             engine,
                             id,
                             resource_action,
@@ -346,7 +346,7 @@ fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
                         for (r_type, r_engine, r_id) in related {
                             dispatcher::execute_resource_action(
                                 app,
-                                r_type,
+                                &r_type,
                                 r_engine,
                                 r_id,
                                 resource_action,
@@ -354,7 +354,7 @@ fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
                         }
                         dispatcher::execute_resource_action(
                             app,
-                            resource_type,
+                            &resource_type,
                             engine,
                             id,
                             resource_action,

@@ -1,4 +1,9 @@
-name: Rust Quality Check
+# Repository-wide quality gates: Rust lint/test/coverage, pull-request
+# commit hygiene, and the zero-warning Sphinx documentation portal.
+#
+# The local pre-commit hooks (.pre-commit-config.yaml) mirror the
+# commit-hygiene checks exactly; a green laptop means a green PR.
+name: Quality Gates
 
 on:
   push:
@@ -82,3 +87,66 @@ jobs:
       - name: Coverage (server security modules)
         run: |
           cargo llvm-cov -p lazypod-server --features actions             --lib --tests --summary-only
+
+  commit-hygiene:
+    # Mirrors the local pre-commit gates over every commit in the PR
+    # range: conventional subjects plus the em/en dash typography ban.
+    name: Commit Hygiene
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce Conventional Commit subjects in PR range
+        run: |
+          RANGE="origin/${{ github.base_ref }}..HEAD"
+          echo "Scanning subjects in ${RANGE}"
+          if git log --format=%s "${RANGE}" | grep -vE '^(feat|fix|docs|refactor|test|chore)(\(.+\))?: '; then
+            echo "::error::Subjects above violate ^(feat|fix|docs|refactor|test|chore)(scope)?: <summary>"
+            exit 1
+          fi
+          echo "All commit subjects satisfy the Conventional Commits policy."
+
+      - name: Scan changed files for em and en dashes
+        run: |
+          RANGE="origin/${{ github.base_ref }}..HEAD"
+          mapfile -t files < <(git diff --name-only "${RANGE}")
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No changed files to scan."
+            exit 0
+          fi
+          ./scripts/hooks/em-dash-scan.sh "${files[@]}"
+          echo "No banned dashes in ${#files[@]} changed file(s)."
+
+  docs:
+    # Sphinx portal build with -W: any warning fails the gate. Markdown
+    # fragments (generated license inventory) are included via myst.
+    name: Documentation Portal
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install Sphinx toolchain
+        run: pip install sphinx sphinxcontrib-mermaid myst-parser
+
+      - name: Build HTML portal (zero warnings gate)
+        working-directory: docs
+        run: python3 -m sphinx -W -b html . _build/html
+
+      - name: Upload documentation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-html
+          path: docs/_build/html/

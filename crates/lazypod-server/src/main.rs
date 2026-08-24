@@ -184,6 +184,9 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
     let client: Arc<dyn EngineClient> = Arc::new(LocalEngines);
     let state = AppState::new_with_audit(client, config.engines.clone(), auth, audit_handle);
 
+    // Configuration finished resolving: the readiness probe may admit it.
+    state.mark_config_loaded();
+
     let config_hash = sha256_hex(format!("{config:?}").as_bytes());
     state.audit().emit_best_effort(AuditRecord::system_event(
         "success",

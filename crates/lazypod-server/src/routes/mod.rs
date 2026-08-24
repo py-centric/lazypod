@@ -4,7 +4,7 @@
 //! Read-only REST surface over lazypod-core headless commands.
 //!
 //! Router composition:
-//! - public: `/healthz`, `/version`
+//! - public: `/healthz`, `/health/liveness`, `/health/readiness`, `/version`
 //! - protected (`/api/v1`, bearer-gated): snapshot, paged collections,
 //!   logs, inspect, image history and registry search.
 //!
@@ -22,6 +22,7 @@ use crate::state::AppState;
 
 #[cfg(feature = "actions")]
 pub mod actions;
+pub mod health;
 pub mod pagination;
 pub mod resources;
 pub mod support;
@@ -88,6 +89,8 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/healthz", get(healthz))
+        .route("/health/liveness", get(health::liveness))
+        .route("/health/readiness", get(health::readiness))
         .route("/version", get(version))
         .nest("/api/v1", api)
         .fallback(root_fallback)

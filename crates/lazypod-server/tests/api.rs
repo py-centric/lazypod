@@ -21,6 +21,49 @@ async fn healthz_reports_alive() {
 }
 
 #[tokio::test]
+async fn health_liveness_answers_fast_without_dependencies() {
+    // Materialize the router first so the one-time credential hashing cost
+    // of the shared harness never lands inside the measured window.
+    let router = app();
+    let started = std::time::Instant::now();
+    let (status, body) = get(&router, "/health/liveness").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "alive");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "liveness must never wait on dependency checks"
+    );
+}
+
+#[tokio::test]
+async fn health_readiness_is_unauthed_and_reports_breakdown() {
+    // No bearer token on purpose: probes must stay reachable unauthenticated.
+    let (status, body) = get(&app(), "/health/readiness").await;
+
+    // The test harness configures the non-resolvable `mock` engine and
+    // leaves the config flag unset, so the aggregate must be not_ready 503
+    // with a full per-dependency breakdown.
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["status"], "not_ready");
+
+    let checks = body["checks"].as_array().expect("checks breakdown");
+    let names: Vec<&str> = checks
+        .iter()
+        .map(|check| check["dependency"].as_str().expect("dependency name"))
+        .collect();
+    assert_eq!(
+        names,
+        vec!["engines", "audit_sink", "config"],
+        "every dependency reported exactly once"
+    );
+
+    let engines = &checks[0];
+    assert_eq!(engines["healthy"], false, "mock engine cannot resolve");
+    assert_eq!(checks[1]["healthy"], true, "disabled audit is healthy");
+    assert_eq!(checks[2]["healthy"], false, "config flag not marked");
+}
+
+#[tokio::test]
 async fn healthz_echoes_inbound_v7_and_mints_when_absent() {
     let router = app();
     let inbound = Uuid::now_v7().to_string();

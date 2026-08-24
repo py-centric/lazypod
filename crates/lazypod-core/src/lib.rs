@@ -4,8 +4,10 @@
 //! Engine-agnostic core domain for Lazypod: resource models and typed
 //! resource actions, usable from the TUI or any headless client.
 
+pub mod engine;
 pub mod models;
 pub mod resource_action;
 
+pub use engine::{parse_json_output, EngineClient, LocalEngines};
 pub use models::{Container, Image, Network, Pod, PodContainer, PortMapping, SearchResult, Volume};
 pub use resource_action::{ResourceAction, ResourceKind, ResourceRef};

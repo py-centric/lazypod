@@ -80,14 +80,40 @@ async fn version_reports_core_shape_without_capabilities_when_actions_off() {
 }
 
 #[tokio::test]
-async fn api_rejects_missing_token_with_envelope() {
+async fn api_rejects_missing_token_with_problem_envelope() {
     let (status, body) = get(&app(), "/api/v1/snapshot").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // RFC 7807 core members.
+    assert_eq!(body["type"], "about:blank");
+    assert_eq!(body["title"], "Unauthorized");
+    assert_eq!(body["status"], 401);
+    assert!(body["detail"].is_string(), "envelope: {body}");
+    // Extension members: stable machine code plus correlation id.
     assert_eq!(body["code"], "unauthorized");
-    assert!(body["message"].is_string());
     assert!(
         body["request_id"].is_string(),
         "envelope carries request id"
+    );
+    // Deprecated compat alias of `detail` for pre-RFC-7807 clients.
+    assert_eq!(body["message"], body["detail"], "alias mirrors detail");
+}
+
+#[tokio::test]
+async fn error_responses_use_problem_json_content_type() {
+    let router = app();
+    let request = axum::http::Request::builder()
+        .uri("/api/v1/snapshot")
+        .body(axum::body::Body::empty())
+        .expect("request");
+    let response = router.oneshot(request).await.expect("call");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("application/problem+json"),
+        "failures must render application/problem+json"
     );
 }
 

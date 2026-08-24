@@ -8,7 +8,6 @@
   "errorGeneric": "Something went wrong.",
   "errorAuthExpired": "Session expired. Please pair with the server again.",
   "errorNetwork": "Network error. Check the server address and your connectivity.",
-
   "pairingTitle": "Connect to server",
   "pairingSubtitle": "Enter your LazyPod server address and API token to begin monitoring.",
   "pairingUrlLabel": "Server URL",
@@ -24,17 +23,22 @@
   "pairingSuccess": "Connected to {name} {version}",
   "@pairingSuccess": {
     "placeholders": {
-      "name": { "type": "String" },
-      "version": { "type": "String" }
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
     }
   },
   "pairingFailed": "Verification failed: {reason}",
   "@pairingFailed": {
     "placeholders": {
-      "reason": { "type": "String" }
+      "reason": {
+        "type": "String"
+      }
     }
   },
-
   "dashboardTitle": "Dashboard",
   "serverCardHeader": "Server",
   "versionLabel": "Version",
@@ -50,12 +54,13 @@
   "dashboardGeneratedAt": "Snapshot generated: {time}",
   "@dashboardGeneratedAt": {
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "dashboardPartialErrorsTitle": "The server reported partial errors:",
   "dashboardSnapshotUnavailable": "Snapshot is unavailable right now.",
-
   "containersTitle": "Containers",
   "filterAll": "All",
   "filterRunning": "Running",
@@ -64,10 +69,11 @@
   "statusDotSemantics": "Container state: {state}",
   "@statusDotSemantics": {
     "placeholders": {
-      "state": { "type": "String" }
+      "state": {
+        "type": "String"
+      }
     }
   },
-
   "detailOverviewTab": "Overview",
   "detailInspectTab": "Inspect",
   "fieldId": "ID",
@@ -90,41 +96,51 @@
   "confirmStartBody": "Container {name} will be started via the server.",
   "@confirmStartBody": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
   "confirmStopTitle": "Stop container?",
   "confirmStopBody": "Container {name} will be stopped gracefully via the server.",
   "@confirmStopBody": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
   "actionQueued": "Dispatched {action} for {name}.",
   "@actionQueued": {
     "placeholders": {
-      "action": { "type": "String" },
-      "name": { "type": "String" }
+      "action": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
     }
   },
   "actionFailed": "Action failed: {reason}",
   "@actionFailed": {
     "placeholders": {
-      "reason": { "type": "String" }
+      "reason": {
+        "type": "String"
+      }
     }
   },
-
   "logsTitle": "Logs",
   "logsFollowOnTooltip": "Following latest output (tap to pause)",
   "logsFollowOffTooltip": "Follow latest output",
   "logsTailCount": "Last {count} lines",
   "@logsTailCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "logsEmpty": "No log lines were returned by the server.",
-
   "settingsTitle": "Servers",
   "activeServerHeader": "Active server",
   "serverNotConfigured": "No server is configured on this device yet.",
@@ -133,5 +149,8 @@
   "logoutButton": "Sign out",
   "logoutConfirmTitle": "Sign out?",
   "logoutConfirmBody": "Your local API token will be removed from secure storage on this device.",
-  "logoutDone": "Signed out. Pair again to reconnect."
+  "logoutDone": "Signed out. Pair again to reconnect.",
+  "actionEngineMissing": "Engine information unavailable; pull to refresh and retry.",
+  "navContainers": "Containers",
+  "pairingCleartextWarning": "Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN."
 }

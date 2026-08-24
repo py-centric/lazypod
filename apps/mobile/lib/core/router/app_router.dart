@@ -90,6 +90,6 @@ void openLogs(
       if (engine != null && engine.isNotEmpty) 'engine': engine,
     },
   ).query;
-  context.go('/containers/${Uri.encodeComponent(id)}'
+  context.push('/containers/${Uri.encodeComponent(id)}/logs'
       '${query.isEmpty ? '' : '?$query'}');
 }

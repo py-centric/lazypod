@@ -112,9 +112,9 @@ class ApiClient {
     }
   }
 
-  Future<void> _post(String path) async {
+  Future<void> _post(String path, {Map<String, dynamic>? query}) async {
     try {
-      final uri = _buildUri(path);
+      final uri = _buildUri(path, query: query);
       await _dio.postUri<void>(uri);
     } on DioException catch (error) {
       throw mapDioException(error);
@@ -152,6 +152,12 @@ class ApiClient {
 
   Future<Snapshot> snapshot() async =>
       Snapshot.fromJson(await _getJson('/api/v1/snapshot'));
+
+  /// Lightweight authenticated probe used by pairing: proves the bearer
+  /// token is accepted without downloading the full inventory.
+  Future<void> verifyCredentials() async {
+    await _getJson('/api/v1/containers', query: {'limit': 1});
+  }
 
   /// Generic paged collection fetch for containers|images|volumes|networks|pods.
   Future<Paged<T>> page<T>(
@@ -204,8 +210,19 @@ class ApiClient {
 
   /// Dispatches start|stop. Only call when /version advertises the
   /// "actions" capability, otherwise the route does not exist (404).
-  Future<void> dispatchAction(String kind, String id, String action) =>
-      _post('/api/v1/$kind/$id/actions/$action');
+  ///
+  /// [engine] is mandatory: the server validates it against its
+  /// startup-detected allowlist and rejects unknown values.
+  Future<void> dispatchAction(
+    String kind,
+    String id,
+    String action, {
+    required String engine,
+  }) =>
+      _post(
+        '/api/v1/$kind/$id/actions/$action',
+        query: {'engine': engine},
+      );
 
   // ---------------------------------------------------------------------------
   // Error mapping

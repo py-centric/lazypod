@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/alerts/polling_alert_service.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/models/models.dart';
 
@@ -45,4 +46,12 @@ Future<InspectResult> containerInspect(
   String? engine,
 }) {
   return ref.watch(apiClientProvider).inspect(containerId, engine: engine);
+}
+
+/// Foreground container-death alerting; started/stopped with pairing.
+@riverpod
+PollingAlertService pollingAlertService(Ref ref) {
+  final service = PollingAlertService(client: ref.watch(apiClientProvider));
+  ref.onDispose(service.stop);
+  return service;
 }

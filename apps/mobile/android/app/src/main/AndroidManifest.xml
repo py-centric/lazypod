@@ -1,14 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Required for all HTTP traffic to the LazyPod server. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Dev-oriented scaffold flag (usesCleartextTraffic): allows plain
-         http:// LAN addresses entered during pairing. Remove for hardened
-         release builds and ship a network security config instead. -->
+    <!-- Foreground container-state alerts (see PollingAlertService). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="lazypod_mobile"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

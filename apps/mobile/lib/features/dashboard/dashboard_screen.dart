@@ -18,6 +18,13 @@ class DashboardScreen extends ConsumerWidget {
     final versionAsync = ref.watch(serverVersionProvider);
     final snapshotAsync = ref.watch(snapshotProvider);
 
+    // Foreground container-death alerts ride on the dashboard lifecycle.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) {
+        ref.read(pollingAlertServiceProvider).start();
+      }
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.dashboardTitle),
@@ -46,6 +53,8 @@ class DashboardScreen extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            _QuickNav(onContainersTap: () => context.go('/containers')),
+            const SizedBox(height: 12),
             versionAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => _ErrorCard(message: l10n.errorGeneric, detail: '$error'),
@@ -292,6 +301,26 @@ class _ErrorCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Entry point to the container list; without it the monitoring flow is
+/// unreachable from the dashboard.
+class _QuickNav extends StatelessWidget {
+  const _QuickNav({required this.onContainersTap});
+
+  final VoidCallback onContainersTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.inventory_2_outlined),
+        title: Text(context.l10n.navContainers),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onContainersTap,
       ),
     );
   }

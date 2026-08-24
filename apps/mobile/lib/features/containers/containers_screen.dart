@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/containers_pager.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/status_chip.dart';
 
 /// Paginated container list with client-side state filter chips
@@ -78,10 +79,14 @@ class _ContainersScreenState extends ConsumerState<ContainersScreen> {
                             physics:
                                 const AlwaysScrollableScrollPhysics(),
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.all(32),
-                                child: Center(
-                                    child: Text(l10n.containersEmpty)),
+                              EmptyState(
+                                icon: Icons.inventory_2_outlined,
+                                title: l10n.containersEmptyTitle,
+                                explanation: l10n.containersEmpty,
+                                actionLabel: l10n.retryLabel,
+                                onAction: () => ref
+                                    .read(containersPagerProvider.notifier)
+                                    .refresh(),
                               ),
                             ],
                           )

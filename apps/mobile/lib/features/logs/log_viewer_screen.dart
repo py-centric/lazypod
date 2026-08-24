@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/empty_state.dart';
 
 /// Virtualized log tail view (ListView.builder over GET
 /// /api/v1/containers/{id}/logs?tail=N) with a follow toggle.
@@ -95,7 +96,19 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
               error: (error, _) => Center(child: Text('$error')),
               data: (page) {
                 if (page.logs.isEmpty) {
-                  return Center(child: Text(l10n.logsEmpty));
+                  return EmptyState(
+                    icon: Icons.article_outlined,
+                    title: l10n.logsEmptyTitle,
+                    explanation: l10n.logsEmpty,
+                    actionLabel: l10n.retryLabel,
+                    onAction: () => ref.invalidate(
+                      containerLogsProvider(
+                        widget.containerId,
+                        engine: widget.engine,
+                        tail: _defaultTail,
+                      ),
+                    ),
+                  );
                 }
                 if (_follow) _jumpToBottom();
                 return SelectionArea(

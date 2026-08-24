@@ -133,6 +133,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Snapshot is unavailable right now.';
 
   @override
+  String get offlineBanner => 'Offline: showing cached data';
+
+  @override
+  String staleDataChip(String time) {
+    return 'Cached (updated $time)';
+  }
+
+  @override
   String get containersTitle => 'Containers';
 
   @override

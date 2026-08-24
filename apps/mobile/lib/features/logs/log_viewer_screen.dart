@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/connection_banner.dart';
 import '../widgets/empty_state.dart';
 
 /// Virtualized log tail view (ListView.builder over GET
@@ -83,6 +84,7 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const ConnectionBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text(
@@ -93,7 +95,16 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
           Expanded(
             child: logsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(child: Text('$error')),
+              error: (error, _) => _ErrorRetryView(
+                detail: '$error',
+                onRetry: () => ref.invalidate(
+                  containerLogsProvider(
+                    widget.containerId,
+                    engine: widget.engine,
+                    tail: _defaultTail,
+                  ),
+                ),
+              ),
               data: (page) {
                 if (page.logs.isEmpty) {
                   return EmptyState(
@@ -133,6 +144,49 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// In-place fetch failure card with a retry action; previously fetched
+/// lines are gone only when the very first load fails.
+class _ErrorRetryView extends StatelessWidget {
+  const _ErrorRetryView({required this.detail, required this.onRetry});
+
+  final String detail;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            children: [
+              Icon(Icons.cloud_off_outlined,
+                  size: 48, color: Theme.of(context).colorScheme.outline),
+              const SizedBox(height: 12),
+              Text(l10n.errorGeneric, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(detail,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 16),
+              // 48x48dp minimum touch target per the accessibility gate.
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: onRetry,
+                child: Text(l10n.retryLabel),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

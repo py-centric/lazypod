@@ -316,6 +316,18 @@ abstract class AppLocalizations {
   /// **'Snapshot is unavailable right now.'**
   String get dashboardSnapshotUnavailable;
 
+  /// No description provided for @offlineBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: showing cached data'**
+  String get offlineBanner;
+
+  /// No description provided for @staleDataChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached (updated {time})'**
+  String staleDataChip(String time);
+
   /// No description provided for @containersTitle.
   ///
   /// In en, this message translates to:

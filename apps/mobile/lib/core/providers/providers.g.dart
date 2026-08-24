@@ -139,13 +139,131 @@ final class ServerVersionProvider
 
 String _$serverVersionHash() => r'3e773a47ca6caa778593b490a6d70f09fa46f6cf';
 
+/// Connectivity changes; offline is an empty list or only `none` entries.
+///
+/// The underlying stream does not replay the current state on subscribe,
+/// so consumers treat loading as online until the first event arrives.
+
+@ProviderFor(connectivityStatus)
+final connectivityStatusProvider = ConnectivityStatusProvider._();
+
+/// Connectivity changes; offline is an empty list or only `none` entries.
+///
+/// The underlying stream does not replay the current state on subscribe,
+/// so consumers treat loading as online until the first event arrives.
+
+final class ConnectivityStatusProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<ConnectivityResult>>,
+          List<ConnectivityResult>,
+          Stream<List<ConnectivityResult>>
+        >
+    with
+        $FutureModifier<List<ConnectivityResult>>,
+        $StreamProvider<List<ConnectivityResult>> {
+  /// Connectivity changes; offline is an empty list or only `none` entries.
+  ///
+  /// The underlying stream does not replay the current state on subscribe,
+  /// so consumers treat loading as online until the first event arrives.
+  ConnectivityStatusProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'connectivityStatusProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$connectivityStatusHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<List<ConnectivityResult>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<List<ConnectivityResult>> create(Ref ref) {
+    return connectivityStatus(ref);
+  }
+}
+
+String _$connectivityStatusHash() =>
+    r'90eaa0e3dcd34395c28956279426a9a43e53e8d1';
+
+@ProviderFor(snapshotCache)
+final snapshotCacheProvider = SnapshotCacheProvider._();
+
+final class SnapshotCacheProvider
+    extends $FunctionalProvider<SnapshotCache, SnapshotCache, SnapshotCache>
+    with $Provider<SnapshotCache> {
+  SnapshotCacheProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'snapshotCacheProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$snapshotCacheHash();
+
+  @$internal
+  @override
+  $ProviderElement<SnapshotCache> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SnapshotCache create(Ref ref) {
+    return snapshotCache(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SnapshotCache value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SnapshotCache>(value),
+    );
+  }
+}
+
+String _$snapshotCacheHash() => r'77fd3514f7fe7c76c3a4e3bf322d0ac234505f2a';
+
+/// Dashboard snapshot with stale-data fallback.
+///
+/// On fetch failure the previous good snapshot stays visible and is
+/// flagged stale (rendered as a timestamp chip); only a cold failure
+/// with no cache propagates as an error.
+
 @ProviderFor(snapshot)
 final snapshotProvider = SnapshotProvider._();
 
+/// Dashboard snapshot with stale-data fallback.
+///
+/// On fetch failure the previous good snapshot stays visible and is
+/// flagged stale (rendered as a timestamp chip); only a cold failure
+/// with no cache propagates as an error.
+
 final class SnapshotProvider
     extends
-        $FunctionalProvider<AsyncValue<Snapshot>, Snapshot, FutureOr<Snapshot>>
-    with $FutureModifier<Snapshot>, $FutureProvider<Snapshot> {
+        $FunctionalProvider<
+          AsyncValue<SnapshotView>,
+          SnapshotView,
+          FutureOr<SnapshotView>
+        >
+    with $FutureModifier<SnapshotView>, $FutureProvider<SnapshotView> {
+  /// Dashboard snapshot with stale-data fallback.
+  ///
+  /// On fetch failure the previous good snapshot stays visible and is
+  /// flagged stale (rendered as a timestamp chip); only a cold failure
+  /// with no cache propagates as an error.
   SnapshotProvider._()
     : super(
         from: null,
@@ -162,16 +280,17 @@ final class SnapshotProvider
 
   @$internal
   @override
-  $FutureProviderElement<Snapshot> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
+  $FutureProviderElement<SnapshotView> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
 
   @override
-  FutureOr<Snapshot> create(Ref ref) {
+  FutureOr<SnapshotView> create(Ref ref) {
     return snapshot(ref);
   }
 }
 
-String _$snapshotHash() => r'66383498fcfe4f2c1e5d09d28d5790a99a1d8397';
+String _$snapshotHash() => r'42f2cde6fd4c0a533496de1dd5007ab8637d050a';
 
 @ProviderFor(containerLogs)
 final containerLogsProvider = ContainerLogsFamily._();
@@ -390,4 +509,4 @@ final class PollingAlertServiceProvider
 }
 
 String _$pollingAlertServiceHash() =>
-    r'66507b35d01f209bc06c229648ce8c09fcff72f1';
+    r'2c55acd898de22413d8bb1f71974262c0ced9f18';

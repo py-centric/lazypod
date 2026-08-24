@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/models.dart';
 import '../../core/providers/containers_pager.dart';
+import '../../core/utils/format.dart';
 import '../../l10n/l10n.dart';
+import '../widgets/connection_banner.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/status_chip.dart';
 
@@ -42,6 +44,7 @@ class _ContainersScreenState extends ConsumerState<ContainersScreen> {
       ),
       body: Column(
         children: [
+          const ConnectionBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: _FilterChips(
@@ -90,7 +93,32 @@ class _ContainersScreenState extends ConsumerState<ContainersScreen> {
                               ),
                             ],
                           )
-                        : _ContainerList(rows: rows, state: state),
+                        : Column(
+                            children: [
+                              if (state.isStale)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                                    child: Chip(
+                                      avatar: Icon(Icons.history,
+                                          size: 18,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .outline),
+                                      label: Text(l10n.staleDataChip(
+                                        formatDateTime(state.updatedAt),
+                                      )),
+                                    ),
+                                  ),
+                                ),
+                              Expanded(
+                                child: _ContainerList(
+                                    rows: rows, state: state),
+                              ),
+                            ],
+                          ),
                   ),
                 );
               },

@@ -1,0 +1,51 @@
+# Lazypod alerting rules fragment.
+#
+# Merge into the external Prometheus instance's rule_files directory (for
+# example /etc/prometheus/rules.d/), then reload Prometheus. All expressions
+# are single-quoted so that YAML flow characters ([ ] { }) stay literal.
+
+groups:
+  - name: lazypod-server
+    rules:
+      - alert: LazypodServiceDown
+        expr: 'up{job="lazypod-server"} == 0'
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Lazypod server down'
+          description: 'Scrape target 127.0.0.1:9108 has reported up == 0 for more than 2 minutes. The API and audit pipeline are offline.'
+
+      - alert: LazypodAuthFailureBurst
+        expr: 'increase(auth_failures_total[5m]) > 20'
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Authentication failure burst on lazypod-server'
+          description: 'More than 20 authentication failures were recorded in the last 5 minutes. Possible credential stuffing or brute-force attempt; inspect auth logs and consider rate-limit tightening.'
+
+      - alert: LazypodAuditPipelineDegraded
+        expr: 'increase(audit_write_failures_total[5m]) > 0 or increase(audit_dropped_total[5m]) > 0'
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Audit pipeline degraded on lazypod-server'
+          description: 'PAGE IMMEDIATELY: audit writes are failing or audit records are being dropped. The compliance trail is incomplete; do not wait, page the on-call DBRE/SRE immediately.'
+
+      - alert: LazypodEngineTimeoutSpike
+        expr: 'sum(increase(engine_timeout_failures_total[10m])) > 5'
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Engine timeout spike on lazypod-server'
+          description: 'More than 5 engine operation timeouts occurred within a 10 minute window, sustained for 5 minutes. Check downstream engine health, socket permissions and container runtime load.'
+
+      - alert: LazypodRefreshLagHigh
+        expr: 'refresh_lag_seconds > 5'
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Lazypod refresh lag above 5 seconds'
+          description: 'State refresh lag has exceeded 5 seconds for more than 2 minutes. TUI clients will display stale data; investigate refresh worker throughput.'

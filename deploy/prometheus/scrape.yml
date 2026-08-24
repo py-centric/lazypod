@@ -1,0 +1,18 @@
+# Lazypod Prometheus scrape job fragment.
+#
+# NOTE: Prometheus is already running externally. Do NOT start a second
+# Prometheus instance: merge this job into the external server's config_dir
+# (for example /etc/prometheus/scrape.d/ when include-style loading is
+# configured), then reload it (SIGHUP or POST /-/reload).
+
+scrape_configs:
+  - job_name: lazypod-server
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - "127.0.0.1:9108"
+        labels:
+          service: "lazypod-server"
+          env: "prod"

@@ -1,0 +1,15 @@
+# Lazypod audit log rotation policy.
+#
+# Install to /etc/logrotate.d/lazypod-audit, then validate:
+#   sudo logrotate -d /etc/logrotate.d/lazypod-audit
+
+/var/log/lazypod/audit/*.log {
+    daily
+    rotate 90
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 lazypod lazypod
+    su root lazypod
+}

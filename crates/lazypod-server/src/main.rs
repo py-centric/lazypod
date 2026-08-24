@@ -6,8 +6,8 @@
 //! Boots tokio, initializes non-ANSI structured logging, opens the
 //! hash-chained JSONL audit ledger (with a startup self-test), provisions
 //! or loads the Argon2id API-token credential, assembles the layered
-//! router plus a loopback metrics listener and serves until Ctrl-C
-//! triggers a graceful drain.
+//! router plus a loopback metrics listener and serves until Ctrl-C or
+//! SIGTERM triggers a graceful drain.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -257,11 +257,40 @@ fn initialize_tracing() {
         .init();
 }
 
-/// Resolves when Ctrl-C arrives so hyper can finish in-flight requests.
+/// Resolves when Ctrl-C or SIGTERM arrives so hyper can finish in-flight
+/// requests. Both signals trigger the same graceful drain; on platforms
+/// without POSIX signals only Ctrl-C participates.
 async fn shutdown_signal() {
-    match tokio::signal::ctrl_c().await {
-        Ok(()) => tracing::info!("ctrl-c received; draining in-flight requests"),
-        Err(err) => tracing::error!(error.chain = %err, "failed to listen for shutdown signal"),
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+                Some(())
+            }
+            Err(err) => {
+                tracing::error!(
+                    error.chain = %err,
+                    "failed to install SIGTERM handler"
+                );
+                None
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<Option<()>>();
+
+    tokio::select! {
+        outcome = tokio::signal::ctrl_c() => match outcome {
+            Ok(()) => tracing::info!("ctrl-c received; draining in-flight requests"),
+            Err(err) => tracing::error!(error.chain = %err, "failed to listen for shutdown signal"),
+        },
+        drained = terminate => {
+            if drained.is_some() {
+                tracing::info!("SIGTERM received; draining in-flight requests");
+            }
+        }
     }
 }
 

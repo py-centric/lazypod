@@ -107,6 +107,81 @@ async fn healthz_echoes_inbound_v7_and_mints_when_absent() {
 }
 
 #[tokio::test]
+async fn traceparent_is_echoed_and_request_id_stays_canonical() {
+    let router = app();
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+    let response = router
+        .clone()
+        .oneshot(
+            axum::http::Request::builder()
+                .uri("/healthz")
+                .header("traceparent", traceparent)
+                .body(axum::body::Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("call");
+
+    assert_eq!(
+        response
+            .headers()
+            .get("traceparent")
+            .map(|value| value.to_str().expect("ascii")),
+        Some(traceparent),
+        "valid trace context must echo back verbatim"
+    );
+    // x-request-id remains the canonical correlation identifier.
+    let request_id = response
+        .headers()
+        .get("x-request-id")
+        .expect("canonical id still present")
+        .to_str()
+        .expect("ascii");
+    assert!(lazypod_server::middleware::is_valid_request_id(request_id));
+}
+
+#[tokio::test]
+async fn invalid_traceparent_is_not_echoed() {
+    let router = app();
+
+    for bad in [
+        "not-a-traceparent",
+        "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+        "00-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-b7ad6b7169203331-01",
+        "00-00000000000000000000000000000000-b7ad6b7169203331-01",
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/healthz")
+                    .header("traceparent", bad)
+                    .body(axum::body::Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("call");
+        assert!(
+            response.headers().get("traceparent").is_none(),
+            "malformed {bad:?} must not propagate"
+        );
+    }
+
+    // Absence stays absence.
+    let response = router
+        .oneshot(
+            axum::http::Request::builder()
+                .uri("/healthz")
+                .body(axum::body::Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("call");
+    assert!(response.headers().get("traceparent").is_none());
+}
+
+#[tokio::test]
 async fn version_reports_core_shape_without_capabilities_when_actions_off() {
     let (status, body) = get(&app(), "/version").await;
     assert_eq!(status, StatusCode::OK);

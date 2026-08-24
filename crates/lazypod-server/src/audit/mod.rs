@@ -14,6 +14,7 @@
 
 pub mod chain;
 pub mod gate;
+pub mod redact;
 pub mod sink;
 pub mod types;
 pub mod writer;

@@ -13,16 +13,19 @@
 //! [`FailSafeSink`] wraps a primary backend with a local JSONL fallback
 //! and a bounded replay backlog so records survive transient outages.
 
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+pub mod failsafe;
+pub mod handle;
+
+use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use tokio::sync::{mpsc, oneshot};
 
-use super::sink::{AuditError, AuditSink, JsonlPolicy, JsonlSink, SinkHealth};
-use super::types::AuditRecord;
+use crate::audit::sink::{AuditError, AuditSink};
+use crate::audit::types::AuditRecord;
+
+pub use failsafe::FailSafeSink;
+pub use handle::AuditHandle;
 
 /// Channel capacity shared by every writer task.
 pub const AUDIT_QUEUE_CAPACITY: usize = 1024;
@@ -45,154 +48,6 @@ enum Outbound {
         record: AuditRecord,
         ack: oneshot::Sender<Result<(), AuditError>>,
     },
-}
-
-/// Producer-side handle; cheap to clone and hand to middleware.
-#[derive(Clone)]
-pub struct AuditHandle {
-    tx: Option<mpsc::Sender<Outbound>>,
-    sink: Arc<dyn AuditSink>,
-    dropped: Arc<AtomicU64>,
-}
-
-// The `sink` field is deliberately omitted: the trait object carries no
-// Debug payload worth exposing.
-#[allow(clippy::missing_fields_in_debug)]
-impl std::fmt::Debug for AuditHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AuditHandle")
-            .field("attached", &self.tx.is_some())
-            .field("queue_depth", &self.queue_depth())
-            .field("dropped", &self.dropped_count())
-            .finish()
-    }
-}
-
-impl AuditHandle {
-    /// Spawn the writer task bound to `sink`.
-    ///
-    /// Must be called from within a tokio runtime context.
-    #[must_use]
-    pub fn spawn(sink: Arc<dyn AuditSink>) -> Self {
-        let (tx, rx) = mpsc::channel(AUDIT_QUEUE_CAPACITY);
-        tokio::spawn(writer_task(sink.clone(), rx));
-        Self {
-            tx: Some(tx),
-            sink,
-            dropped: Arc::new(AtomicU64::new(0)),
-        }
-    }
-
-    /// A handle that discards everything and always reports healthy.
-    ///
-    /// Used by default state assembly and tests where auditing is not
-    /// exercised; keeps call sites branch-free.
-    #[must_use]
-    pub fn disabled() -> Self {
-        Self {
-            tx: None,
-            sink: Arc::new(NullSink),
-            dropped: Arc::new(AtomicU64::new(0)),
-        }
-    }
-
-    /// Queue records for eventual persistence without blocking.
-    ///
-    /// When the bounded channel is saturated the record is dropped and
-    /// the internal drop counter advances; this function never awaits.
-    pub fn emit_best_effort(&self, record: AuditRecord) {
-        let Some(tx) = &self.tx else {
-            return;
-        };
-        match tx.try_send(Outbound::BestEffort(record)) {
-            Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(_)) => {
-                let drops = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                // Metrics seam: counter audit_dropped_total.
-                tracing::debug!(target: "audit", total_dropped = drops, "audit queue full; record dropped");
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => {
-                let drops = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                tracing::warn!(target: "audit", total_dropped = drops, "audit writer gone; record dropped");
-            }
-        }
-    }
-
-    /// Persist one record with a durability acknowledgement.
-    ///
-    /// Resolves `Ok` once the sink has admitted and flushed the record;
-    /// resolves `Err` immediately when the queue is saturated (treated as
-    /// sink-down by callers) or when the acknowledgement times out.
-    ///
-    /// # Errors
-    /// Returns [`AuditError::Unavailable`] on queue saturation or writer
-    /// loss, or whatever the underlying sink reports.
-    pub async fn emit_mandatory(&self, record: AuditRecord) -> Result<(), AuditError> {
-        let Some(tx) = &self.tx else {
-            return Ok(());
-        };
-
-        let (ack_tx, ack_rx) = oneshot::channel();
-        match tx.try_send(Outbound::Mandatory {
-            record,
-            ack: ack_tx,
-        }) {
-            Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(_)) => {
-                // Metrics seam: counter audit_dropped_total.
-                return Err(AuditError::Unavailable("audit queue saturated".to_owned()));
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => {
-                return Err(AuditError::Unavailable(
-                    "audit writer terminated".to_owned(),
-                ));
-            }
-        }
-
-        match tokio::time::timeout(MANDATORY_ACK_TIMEOUT, ack_rx).await {
-            Ok(Ok(result)) => result,
-            Ok(Err(_)) | Err(_) => Err(AuditError::Unavailable(
-                "no acknowledgement from audit writer".to_owned(),
-            )),
-        }
-    }
-
-    /// Composite health: queue pressure plus sink self-report.
-    #[must_use]
-    pub fn health(&self) -> SinkHealth {
-        if let Some(tx) = &self.tx {
-            if tx.capacity() == 0 {
-                return SinkHealth::Down;
-            }
-        }
-        self.sink.health()
-    }
-
-    /// Records dropped at admission since boot.
-    #[must_use]
-    pub fn dropped_count(&self) -> u64 {
-        self.dropped.load(Ordering::Relaxed)
-    }
-
-    /// Approximate number of records queued for the writer.
-    #[must_use]
-    pub fn queue_depth(&self) -> usize {
-        self.tx.as_ref().map_or(0, |tx| {
-            let total = tx.max_capacity();
-            total.saturating_sub(tx.capacity())
-        })
-    }
-
-    /// Force downstream durability work.
-    pub async fn flush(&self) {
-        self.sink.flush().await;
-    }
-
-    /// Digest of the newest persisted record, when the sink tracks one.
-    #[must_use]
-    pub fn tail_hash(&self) -> Option<String> {
-        self.sink.tail_hash()
-    }
 }
 
 async fn writer_task(sink: Arc<dyn AuditSink>, mut rx: mpsc::Receiver<Outbound>) {
@@ -251,7 +106,7 @@ async fn emit_write_failed_event(sink: &Arc<dyn AuditSink>, err: &AuditError, qu
         AuditError::Io(_) => "io",
         AuditError::Unavailable(_) => "unavailable",
     };
-    let event = super::types::AuditEvent::AuditWriteFailed {
+    let event = crate::audit::types::AuditEvent::AuditWriteFailed {
         error_class: error_class.to_owned(),
         queue_len,
     };
@@ -261,180 +116,18 @@ async fn emit_write_failed_event(sink: &Arc<dyn AuditSink>, err: &AuditError, qu
     }
 }
 
-// ─── Failsafe composition ───────────────────────────────────────────────────
-
-/// Primary sink with a local JSONL fallback and replay backlog.
-///
-/// Health transitions: healthy while the primary persists; degraded when
-/// records land only in the fallback; down when neither accepts writes.
-/// Mutations gate on `Healthy`, so a degraded failsafe still fails closed
-/// for mutating traffic while read paths continue.
-pub struct FailSafeSink {
-    primary: Arc<dyn AuditSink>,
-    fallback: JsonlSink,
-    health: AtomicU8,
-    backlog: Mutex<VecDeque<AuditRecord>>,
-}
-
-impl FailSafeSink {
-    /// Compose a failsafe around `primary`; `fallback_path` receives
-    /// copies of any record the primary refuses.
-    ///
-    /// # Errors
-    /// Propagates [`JsonlSink::open`] failures for the fallback file.
-    pub fn new(
-        primary: Arc<dyn AuditSink>,
-        fallback_path: std::path::PathBuf,
-        fallback_policy: JsonlPolicy,
-    ) -> Result<Self, AuditError> {
-        let fallback = JsonlSink::open(fallback_path, fallback_policy)?;
-        let initial = fallback_primary_health(&primary);
-        Ok(Self {
-            primary,
-            fallback,
-            health: AtomicU8::new(initial.as_u8()),
-            backlog: Mutex::new(VecDeque::with_capacity(FAILSAFE_BACKLOG_CAPACITY)),
-        })
-    }
-
-    fn lock_backlog(&self) -> MutexGuard<'_, VecDeque<AuditRecord>> {
-        self.backlog.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Park a record in the replay backlog, evicting the oldest entry
-    /// when the ring is full. The guard lifetime is confined to this
-    /// frame so no `MutexGuard` ever appears inside the async future.
-    fn remember_for_replay(&self, record: AuditRecord) {
-        let mut backlog = self.lock_backlog();
-        if backlog.len() >= FAILSAFE_BACKLOG_CAPACITY {
-            backlog.pop_front();
-        }
-        backlog.push_back(record);
-    }
-
-    /// Replay the backlog into the recovered primary, oldest first.
-    ///
-    /// Stops at the first failure and keeps the remainder queued.
-    pub async fn drain(&self) -> usize {
-        let mut replayed = 0;
-        loop {
-            let front = self.lock_backlog().pop_front();
-            let Some(record) = front else {
-                break;
-            };
-            if self.primary.record(record.clone()).await.is_ok() {
-                replayed += 1;
-            } else {
-                self.lock_backlog().push_front(record);
-                break;
-            }
-        }
-        if replayed > 0 {
-            tracing::info!(replayed, "audit backlog drained to recovered primary");
-        }
-        replayed
-    }
-
-    /// Records currently waiting for primary recovery.
-    #[must_use]
-    pub fn backlog_len(&self) -> usize {
-        self.lock_backlog().len()
-    }
-
-    /// Path of the fallback JSONL file.
-    #[must_use]
-    pub fn fallback_path(&self) -> &std::path::Path {
-        self.fallback.path()
-    }
-}
-
-#[async_trait]
-impl AuditSink for FailSafeSink {
-    async fn record(&self, record: AuditRecord) -> Result<(), AuditError> {
-        match self.primary.record(record.clone()).await {
-            Ok(()) => {
-                self.health
-                    .store(SinkHealth::Healthy.as_u8(), Ordering::Relaxed);
-                // Bind the backlog length first: a temporary guard inside
-                // the `if` condition would be held across the await.
-                let pending = !self.lock_backlog().is_empty();
-                if pending {
-                    self.drain().await;
-                }
-                Ok(())
-            }
-            Err(primary_err) => {
-                tracing::warn!(
-                    target: "audit",
-                    error = %primary_err,
-                    "primary audit sink failed; writing fallback"
-                );
-
-                self.remember_for_replay(record.clone());
-
-                match self.fallback.record(record).await {
-                    Ok(()) => {
-                        self.health
-                            .store(SinkHealth::Degraded.as_u8(), Ordering::Relaxed);
-                        Ok(())
-                    }
-                    Err(fallback_err) => {
-                        self.health
-                            .store(SinkHealth::Down.as_u8(), Ordering::Relaxed);
-                        tracing::error!(
-                            target: "audit",
-                            error = %fallback_err,
-                            "fallback audit sink failed; record lost"
-                        );
-                        Err(fallback_err)
-                    }
-                }
-            }
-        }
-    }
-
-    fn health(&self) -> SinkHealth {
-        SinkHealth::from_u8(self.health.load(Ordering::Relaxed))
-    }
-
-    async fn flush(&self) {
-        self.primary.flush().await;
-        self.fallback.flush().await;
-    }
-
-    fn tail_hash(&self) -> Option<String> {
-        self.primary
-            .tail_hash()
-            .or_else(|| self.fallback.tail_hash())
-    }
-}
-
-fn fallback_primary_health(primary: &Arc<dyn AuditSink>) -> SinkHealth {
-    primary.health()
-}
-
-/// Discarding sink backing [`AuditHandle::disabled`].
-struct NullSink;
-
-#[async_trait]
-impl AuditSink for NullSink {
-    async fn record(&self, _record: AuditRecord) -> Result<(), AuditError> {
-        Ok(())
-    }
-
-    fn health(&self) -> SinkHealth {
-        SinkHealth::Healthy
-    }
-
-    async fn flush(&self) {}
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::audit::types::AuditEvent;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
+
+    use async_trait::async_trait;
     use uuid::Uuid;
+
+    use super::*;
+    use crate::audit::sink::{FsyncPolicy, JsonlPolicy, RotationPolicy, SinkHealth};
+    use crate::audit::types::{AuditEvent, AuditRecord};
 
     /// Configurable double: captures records, optionally fails, and can
     /// report Degraded/Down health independently of writes.
@@ -675,8 +368,8 @@ mod tests {
             primary.clone(),
             fb_dir.join("fallback.jsonl"),
             JsonlPolicy {
-                fsync: super::super::sink::FsyncPolicy::Always,
-                rotation: super::super::sink::RotationPolicy {
+                fsync: FsyncPolicy::Always,
+                rotation: RotationPolicy {
                     max_bytes: 1,
                     daily: false,
                 },

@@ -40,13 +40,24 @@ class _ContainerDetailScreenState extends ConsumerState<ContainerDetailScreen> {
     _state = widget.initialContainer?.state ?? '';
   }
 
-  Future<void> _dispatch(String action) async {
+  Future<void> _dispatch(String action, String? engine) async {
     final l10n = context.l10n;
+    if (engine == null || engine.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.actionEngineMissing)),
+      );
+      return;
+    }
     setState(() => _dispatching = true);
     try {
       await ref
           .read(apiClientProvider)
-          .dispatchAction('containers', widget.containerId, action);
+          .dispatchAction(
+            'containers',
+            widget.containerId,
+            action,
+            engine: engine,
+          );
       if (!mounted) return;
       // Optimistic local state flip; authoritative state arrives on refresh.
       setState(() => _state = action == 'start' ? 'running' : 'exited');
@@ -127,7 +138,7 @@ class _OverviewTab extends StatelessWidget {
   final String state;
   final List<String> capabilities;
   final bool busy;
-  final void Function(String action) onDispatch;
+  final void Function(String action, String? engine) onDispatch;
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +154,7 @@ class _OverviewTab extends StatelessWidget {
           state: state,
           capabilities: capabilities,
           busy: busy,
-          onDispatch: onDispatch,
+          onDispatch: (action) => onDispatch(action, info?.engine),
         ),
         const SizedBox(height: 8),
         Align(

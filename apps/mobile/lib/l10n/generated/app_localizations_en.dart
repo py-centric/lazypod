@@ -278,4 +278,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logoutDone => 'Signed out. Pair again to reconnect.';
+
+  @override
+  String get actionEngineMissing =>
+      'Engine information unavailable; pull to refresh and retry.';
+
+  @override
+  String get navContainers => 'Containers';
+
+  @override
+  String get pairingCleartextWarning =>
+      'Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN.';
 }

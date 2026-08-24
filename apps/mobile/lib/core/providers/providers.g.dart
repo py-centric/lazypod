@@ -338,3 +338,56 @@ final class ContainerInspectFamily extends $Family
   @override
   String toString() => r'containerInspectProvider';
 }
+
+/// Foreground container-death alerting; started/stopped with pairing.
+
+@ProviderFor(pollingAlertService)
+final pollingAlertServiceProvider = PollingAlertServiceProvider._();
+
+/// Foreground container-death alerting; started/stopped with pairing.
+
+final class PollingAlertServiceProvider
+    extends
+        $FunctionalProvider<
+          PollingAlertService,
+          PollingAlertService,
+          PollingAlertService
+        >
+    with $Provider<PollingAlertService> {
+  /// Foreground container-death alerting; started/stopped with pairing.
+  PollingAlertServiceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pollingAlertServiceProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pollingAlertServiceHash();
+
+  @$internal
+  @override
+  $ProviderElement<PollingAlertService> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  PollingAlertService create(Ref ref) {
+    return pollingAlertService(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(PollingAlertService value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<PollingAlertService>(value),
+    );
+  }
+}
+
+String _$pollingAlertServiceHash() =>
+    r'66507b35d01f209bc06c229648ce8c09fcff72f1';

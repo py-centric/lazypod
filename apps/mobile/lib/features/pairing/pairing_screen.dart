@@ -68,10 +68,15 @@ class _PairingScreenState extends State<PairingScreen> {
     return null;
   }
 
+  /// Pairing must PROVE the credential: a public endpoint accepts any
+  /// token, so verification performs an authenticated read
+  /// (/api/v1/snapshot, limit-capped) and only then fetches /version for
+  /// the confirmation card.
   Future<ServerVersion> _verify(Uri baseUri, String token) async {
     final override = widget.verifyOverride;
     if (override != null) return override(baseUri, token);
     final client = ApiClient(resolveBaseUri: () => baseUri, readToken: () async => token);
+    await client.verifyCredentials(); // throws AuthFailure on bad tokens
     return client.version();
   }
 
@@ -90,8 +95,15 @@ class _PairingScreenState extends State<PairingScreen> {
       final version = await _verify(uri, token);
       await widget.auth.pair(uri.toString(), token);
       if (!mounted) return;
+      // Cleartext caveat rides on the success toast so pairing stays a
+      // single feedback cycle even over plain-http LAN addresses.
+      final warning = uri.scheme == 'http' ? '\n${l10n.pairingCleartextWarning}' : '';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.pairingSuccess(version.name, version.version))),
+        SnackBar(
+          content: Text(
+            '${l10n.pairingSuccess(version.name, version.version)}$warning',
+          ),
+        ),
       );
       final onSuccess = widget.onSuccess;
       if (onSuccess != null) {

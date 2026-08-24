@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network security posture for the internal LazyPod client.
+
+  Cleartext is permitted because operators pair to LAN servers by IP
+  (192.168.x.x / 10.x.x.x) during migration, which HTTPS certificate
+  authorities cannot cover. The pairing screen shows a visible warning
+  for http:// targets. When TLS termination ships (docs/security.rst),
+  flip cleartextTrafficPermitted to false and pin the server cert.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

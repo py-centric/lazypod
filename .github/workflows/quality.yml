@@ -11,9 +11,9 @@ env:
 
 jobs:
   quality:
-    name: Lint, Test and Security Audit
+    name: Lint and Security Audit
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -30,12 +30,39 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run Clippy with Pedantic Lints
-        run: cargo clippy -- -D warnings -W clippy::pedantic
-
-      - name: Run Tests
-        run: cargo test --verbose
+        run: cargo clippy --workspace --all-targets -- -D warnings -W clippy::pedantic
 
       - name: Security Audit
         run: |
           cargo install cargo-audit
           cargo audit
+
+  test:
+    name: Test Suite (${{ matrix.name }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: workspace-default-features
+            packages: --workspace
+            features: ''
+          - name: server-actions-feature
+            packages: -p lazypod-server
+            features: --features actions
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Run Tests
+        run: cargo test ${{ matrix.packages }} ${{ matrix.features }} --verbose

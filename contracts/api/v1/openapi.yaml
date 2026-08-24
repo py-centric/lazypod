@@ -1,0 +1,480 @@
+openapi: 3.1.0
+info:
+  title: LazyPod Remote Monitoring API
+  version: 1.0.0
+  description: |
+    REST contract consumed by the LazyPod mobile client (apps/mobile).
+
+    - All routes except /healthz and /version require Bearer authentication.
+    - Collection endpoints share the Paged envelope: items, total, offset, limit.
+    - Error responses use a stable envelope: error (code), message, request_id.
+    - Inspect output is pre-redacted server-side; no secret material is sent
+      to clients.
+    - Lifecycle action endpoints exist only when GET /version advertises the
+      "actions" capability in its capabilities array. Without it, servers
+      respond with 404 for those routes.
+
+servers:
+  - url: /
+    description: The LazyPod axum server origin entered during pairing.
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: system
+    description: Health, versioning and capability discovery.
+  - name: snapshot
+    description: Aggregate dashboard state.
+  - name: resources
+    description: Paged collections of container engine resources.
+  - name: containers
+    description: Container-scoped operations.
+  - name: actions
+    description: Capability-gated lifecycle actions.
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      tags: [system]
+      summary: Liveness probe.
+      security: []
+      responses:
+        '200':
+          description: Service is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /version:
+    get:
+      operationId: getVersion
+      tags: [system]
+      summary: Server identity and capability discovery.
+      description: |
+        Used by the pairing flow before credentials are stored. The optional
+        capabilities array gates client UI; when it contains "actions",
+        lifecycle action endpoints are available.
+      security: []
+      responses:
+        '200':
+          description: Server identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionResponse'
+              examples:
+                withActions:
+                  value:
+                    name: lazypod-server
+                    version: 0.3.1
+                    api_version: v1
+                    capabilities: ["actions"]
+                withoutActions:
+                  value:
+                    name: lazypod-server
+                    version: 0.3.1
+                    api_version: v1
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/snapshot:
+    get:
+      operationId: getSnapshot
+      tags: [snapshot]
+      summary: Aggregate dashboard state.
+      description: |
+        Returns running and stopped containers plus counts for images,
+        volumes, networks and pods. Counts may also be reported as arrays by
+        tolerant clients; servers emit integers. partial_errors lists engines
+        that failed mid-aggregation.
+      responses:
+        '200':
+          description: Snapshot payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/containers:
+    get:
+      $ref: '#/components/pathItems/ResourceCollection'
+      parameters:
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Engine'
+      responses:
+        '200':
+          description: Paged containers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedContainer'
+
+  /api/v1/images:
+    get:
+      $ref: '#/components/pathItems/ResourceCollection'
+
+  /api/v1/volumes:
+    get:
+      $ref: '#/components/pathItems/ResourceCollection'
+
+  /api/v1/networks:
+    get:
+      $ref: '#/components/pathItems/ResourceCollection'
+
+  /api/v1/pods:
+    get:
+      $ref: '#/components/pathItems/ResourceCollection'
+
+  /api/v1/containers/{id}/logs:
+    get:
+      operationId: getContainerLogs
+      tags: [containers]
+      summary: Tail logs of one container.
+      parameters:
+        - $ref: '#/components/parameters/ContainerId'
+        - $ref: '#/components/parameters/Engine'
+        - $ref: '#/components/parameters/Tail'
+      responses:
+        '200':
+          description: Log lines ordered oldest to newest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/containers/{id}/inspect:
+    get:
+      operationId: getContainerInspect
+      tags: [containers]
+      summary: Raw inspect JSON of one container.
+      description: Secrets are pre-redacted server-side before delivery.
+      parameters:
+        - $ref: '#/components/parameters/ContainerId'
+        - $ref: '#/components/parameters/Engine'
+      responses:
+        '200':
+          description: Inspect output as a string of JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InspectResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/{kind}/{id}/actions/{action}:
+    post:
+      operationId: dispatchAction
+      tags: [actions]
+      x-capability: actions
+      summary: Dispatch a lifecycle action (start|stop).
+      description: |
+        Route exists only when GET /version returns "actions" inside
+        capabilities; otherwise servers answer 404. Clients must hide action
+        affordances when the capability is absent and confirm before
+        dispatching.
+      parameters:
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/ActionName'
+      responses:
+        '200':
+          description: Action dispatched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: >
+            Either the resource does not exist or the server does not expose
+            the actions capability at all.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-token
+      description: Bearer token issued out-of-band and stored on device via secure storage only.
+
+  parameters:
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+      description: Zero-based pagination offset.
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 25
+      description: Page size.
+    Engine:
+      name: engine
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Restrict results to one container engine (for example docker or podman).
+    Tail:
+      name: tail
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 200
+      description: Maximum number of trailing log lines to return.
+    ContainerId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Container identifier as reported by listings.
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Resource identifier within the selected kind.
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [containers, images, volumes, networks, pods]
+      description: Resource kind targeted by the action.
+    ActionName:
+      name: action
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [start, stop]
+      description: Lifecycle action to dispatch.
+
+  pathItems:
+    ResourceCollection:
+      get:
+        tags: [resources]
+        summary: Paged collection listing.
+        security:
+          - bearerAuth: []
+        parameters:
+          - $ref: '#/components/parameters/Offset'
+          - $ref: '#/components/parameters/Limit'
+          - $ref: '#/components/parameters/Engine'
+        responses:
+          '200':
+            description: Paged resource objects.
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/PagedResource'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          default:
+            $ref: '#/components/responses/Error'
+
+  responses:
+    Unauthorized:
+      description: Missing, malformed or expired bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error:
+      description: Unexpected server error carrying the standard envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: ["ok"]
+
+    VersionResponse:
+      type: object
+      required: [name, version, api_version]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        api_version:
+          type: string
+          const: v1
+        capabilities:
+          type: array
+          items:
+            type: string
+          description: Feature flags. Presence of "actions" enables lifecycle routes.
+
+    ErrorResponse:
+      type: object
+      required: [error, message, request_id]
+      properties:
+        error:
+          type: string
+          description: Stable machine-readable code (for example unauthorized).
+        message:
+          type: string
+        request_id:
+          type: string
+          description: Correlation id for server-side log lookup.
+
+    Container:
+      type: object
+      required: [id, name, image, state, status, engine]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        image:
+          type: string
+        state:
+          type: string
+          description: Engine state such as running, exited, paused, created, dead.
+        status:
+          type: string
+          description: Human-oriented status string (for example "Up 2 hours").
+        engine:
+          type: string
+        ports:
+          description: Optional raw ports payload; shape varies per engine.
+        created:
+          type: string
+          format: date-time
+
+    ResourceObject:
+      type: object
+      additionalProperties: true
+      description: Unspecified resource shape tolerated by clients.
+
+    Paged:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        total:
+          type: integer
+        offset:
+          type: integer
+        limit:
+          type: integer
+
+    PagedContainer:
+      allOf:
+        - $ref: '#/components/schemas/Paged'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Container'
+
+    PagedResource:
+      allOf:
+        - $ref: '#/components/schemas/Paged'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResourceObject'
+
+    SnapshotResponse:
+      type: object
+      required:
+        - running
+        - stopped
+        - images
+        - volumes
+        - networks
+        - pods
+        - partial_errors
+      properties:
+        running:
+          type: array
+          items:
+            $ref: '#/components/schemas/Container'
+        stopped:
+          type: array
+          items:
+            $ref: '#/components/schemas/Container'
+        images:
+          type: integer
+        volumes:
+          type: integer
+        networks:
+          type: integer
+        pods:
+          type: integer
+        partial_errors:
+          type: array
+          items:
+            type: string
+          description: Non-fatal aggregation failures, empty when healthy.
+        generated_at:
+          type: string
+          format: date-time
+
+    LogsResponse:
+      type: object
+      required: [logs]
+      properties:
+        logs:
+          type: array
+          items:
+            type: string
+
+    InspectResponse:
+      type: object
+      required: [output]
+      properties:
+        output:
+          type: string
+          description: Raw inspect JSON as a string, pre-redacted server-side.

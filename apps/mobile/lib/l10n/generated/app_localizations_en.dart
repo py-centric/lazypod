@@ -289,4 +289,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pairingCleartextWarning =>
       'Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN.';
+
+  @override
+  String get builtByPyCentric => 'Built by PyCentric';
+
+  @override
+  String get copyrightPyCentric => 'Copyright PyCentric';
+
+  @override
+  String get aboutViewTooltip => 'View app information';
 }

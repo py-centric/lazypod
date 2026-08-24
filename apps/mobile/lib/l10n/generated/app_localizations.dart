@@ -597,6 +597,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN.'**
   String get pairingCleartextWarning;
+
+  /// No description provided for @builtByPyCentric.
+  ///
+  /// In en, this message translates to:
+  /// **'Built by PyCentric'**
+  String get builtByPyCentric;
+
+  /// No description provided for @copyrightPyCentric.
+  ///
+  /// In en, this message translates to:
+  /// **'Copyright PyCentric'**
+  String get copyrightPyCentric;
+
+  /// No description provided for @aboutViewTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'View app information'**
+  String get aboutViewTooltip;
 }
 
 class _AppLocalizationsDelegate

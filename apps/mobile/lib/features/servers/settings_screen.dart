@@ -43,6 +43,17 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  void _showAboutDialog(BuildContext context) {
+    final l10n = context.l10n;
+    showAboutDialog(
+      context: context,
+      applicationName: l10n.appName,
+      applicationIcon: const Icon(Icons.inventory_2_outlined, size: 40),
+      applicationLegalese: l10n.copyrightPyCentric,
+      children: [Text(l10n.builtByPyCentric)],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -121,6 +132,19 @@ class SettingsScreen extends ConsumerWidget {
             onPressed: () => _confirmLogout(context, ref),
             icon: const Icon(Icons.logout),
             label: Text(l10n.logoutButton),
+          ),
+          const SizedBox(height: 24),
+          // PyCentric branding footer; opens the About dialog.
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              key: const ValueKey('about-attribution-tile'),
+              leading: const Icon(Icons.info_outline),
+              title: Text(l10n.builtByPyCentric),
+              subtitle: Text(l10n.copyrightPyCentric),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _showAboutDialog(context),
+            ),
           ),
         ],
       ),

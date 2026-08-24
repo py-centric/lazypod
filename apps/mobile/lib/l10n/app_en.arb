@@ -152,5 +152,8 @@
   "logoutDone": "Signed out. Pair again to reconnect.",
   "actionEngineMissing": "Engine information unavailable; pull to refresh and retry.",
   "navContainers": "Containers",
-  "pairingCleartextWarning": "Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN."
+  "pairingCleartextWarning": "Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN.",
+  "builtByPyCentric": "Built by PyCentric",
+  "copyrightPyCentric": "Copyright PyCentric",
+  "aboutViewTooltip": "View app information"
 }

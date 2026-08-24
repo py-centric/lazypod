@@ -5,7 +5,9 @@ use crate::app::forms::{
     ConfigureRegistriesForm, CreateContainerForm, CreatePodForm, DirectPullForm, ExecForm,
     SearchImageForm, TagImageForm,
 };
+use crate::app::state::PendingAction;
 use crate::app::{App, Tab};
+use crate::podman::ResourceAction;
 
 /// Central keyboard event handler.
 pub fn handle_key(app: &mut App, key: KeyEvent) {
@@ -318,34 +320,46 @@ fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
         KeyCode::Char('y') | KeyCode::Enter => {
             app.show_confirmation = false;
             if let Some((resource_type, engine, id, action)) = app.pending_action.take() {
-                if action == "prune_dangling" {
-                    dispatcher::trigger_prune_images(app, false);
-                } else if action == "prune_all" {
-                    dispatcher::trigger_prune_images(app, true);
-                } else {
-                    dispatcher::execute_resource_action(app, resource_type, engine, id, action);
+                match action {
+                    PendingAction::PruneDangling => dispatcher::trigger_prune_images(app, false),
+                    PendingAction::PruneAll => dispatcher::trigger_prune_images(app, true),
+                    PendingAction::Resource(resource_action) => {
+                        dispatcher::execute_resource_action(
+                            app,
+                            resource_type,
+                            engine,
+                            id,
+                            resource_action,
+                        );
+                    }
                 }
             }
         }
         KeyCode::Char('a') => {
             app.show_confirmation = false;
             if let Some((resource_type, engine, id, action)) = app.pending_action.take() {
-                if action == "prune_dangling" {
-                    dispatcher::trigger_prune_images(app, false);
-                } else if action == "prune_all" {
-                    dispatcher::trigger_prune_images(app, true);
-                } else {
-                    let related = app.get_related_resources(&resource_type, &id);
-                    for (r_type, r_engine, r_id) in related {
+                match action {
+                    PendingAction::PruneDangling => dispatcher::trigger_prune_images(app, false),
+                    PendingAction::PruneAll => dispatcher::trigger_prune_images(app, true),
+                    PendingAction::Resource(resource_action) => {
+                        let related = app.get_related_resources(&resource_type, &id);
+                        for (r_type, r_engine, r_id) in related {
+                            dispatcher::execute_resource_action(
+                                app,
+                                r_type,
+                                r_engine,
+                                r_id,
+                                resource_action,
+                            );
+                        }
                         dispatcher::execute_resource_action(
                             app,
-                            r_type,
-                            r_engine,
-                            r_id,
-                            action.clone(),
+                            resource_type,
+                            engine,
+                            id,
+                            resource_action,
                         );
                     }
-                    dispatcher::execute_resource_action(app, resource_type, engine, id, action);
                 }
             }
         }
@@ -459,8 +473,8 @@ fn handle_main_keys(app: &mut App, code: KeyCode) {
             dispatcher::trigger_refresh_data(app);
         }
         KeyCode::Char('s') => match app.active_tab {
-            Tab::Running | Tab::Pods => dispatcher::handle_action(app, "stop"),
-            Tab::Stopped => dispatcher::handle_action(app, "start"),
+            Tab::Running | Tab::Pods => dispatcher::handle_action(app, ResourceAction::Stop),
+            Tab::Stopped => dispatcher::handle_action(app, ResourceAction::Start),
             _ => {}
         },
         KeyCode::Char('/') => {
@@ -482,7 +496,7 @@ fn handle_main_keys(app: &mut App, code: KeyCode) {
                     Tab::Images,
                     "all".into(),
                     "dangling".into(),
-                    "prune_dangling".into(),
+                    PendingAction::PruneDangling,
                 ));
                 app.show_confirmation = true;
             }
@@ -494,7 +508,7 @@ fn handle_main_keys(app: &mut App, code: KeyCode) {
                     Tab::Images,
                     "all".into(),
                     "all_unused".into(),
-                    "prune_all".into(),
+                    PendingAction::PruneAll,
                 ));
                 app.show_confirmation = true;
             }
@@ -545,10 +559,12 @@ fn handle_main_keys(app: &mut App, code: KeyCode) {
         }
         KeyCode::Char('S' | 'u') => {
             if matches!(app.active_tab, Tab::Stopped) {
-                dispatcher::handle_action(app, "start");
+                dispatcher::handle_action(app, ResourceAction::Start);
             }
         }
-        KeyCode::Char('d') | KeyCode::Delete => dispatcher::handle_action(app, "rm"),
+        KeyCode::Char('d') | KeyCode::Delete => {
+            dispatcher::handle_action(app, ResourceAction::Remove);
+        }
         KeyCode::Enter => handle_primary_action(app),
         KeyCode::Char('?') => app.show_help_tooltip = true,
         KeyCode::Char('g') => dispatcher::trigger_inspect(app),

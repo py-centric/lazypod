@@ -1,5 +1,6 @@
 pub mod budget;
 pub mod models;
+pub mod resource_action;
 
 use anyhow::Result;
 #[allow(unused_imports)]
@@ -9,6 +10,8 @@ pub use budget::{
 };
 #[allow(unused_imports)]
 pub use models::{Container, Image, Network, Pod, PodContainer, PortMapping, SearchResult, Volume};
+#[allow(unused_imports)]
+pub use resource_action::{ResourceAction, ResourceKind, ResourceRef};
 use tokio::process::Command;
 
 #[async_trait::async_trait]
@@ -18,11 +21,11 @@ pub trait EngineClient: Send + Sync {
     async fn get_volumes(&self, engines: &[String]) -> Result<Vec<Volume>>;
     async fn get_networks(&self, engines: &[String]) -> Result<Vec<Network>>;
     async fn get_pods(&self, engines: &[String]) -> Result<Vec<Pod>>;
-    async fn action_container(&self, engine: &str, id: &str, action: &str) -> Result<()>;
-    async fn action_image(&self, engine: &str, id: &str, action: &str) -> Result<()>;
-    async fn action_volume(&self, engine: &str, name: &str, action: &str) -> Result<()>;
-    async fn action_network(&self, engine: &str, id: &str, action: &str) -> Result<()>;
-    async fn action_pod(&self, engine: &str, id: &str, action: &str) -> Result<()>;
+    async fn action_container(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
+    async fn action_image(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
+    async fn action_volume(&self, engine: &str, name: &str, action: ResourceAction) -> Result<()>;
+    async fn action_network(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
+    async fn action_pod(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
     async fn run_container(
         &self,
         engine: &str,
@@ -349,15 +352,16 @@ impl EngineClient for LocalEngines {
         Ok(all_pods)
     }
 
-    async fn action_container(&self, engine: &str, id: &str, action: &str) -> Result<()> {
+    async fn action_container(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()> {
+        let verb = action.cli_verb();
         let mut cmd = Command::new(engine);
-        cmd.args([action, id]);
-        let output = run_cmd_with_timeout(cmd, ACTION, &format!("container {action}")).await?;
+        cmd.args([verb, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("container {verb}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
                 "Failed to {} container {}: {}",
-                action,
+                verb,
                 id,
                 stderr.trim()
             ));
@@ -365,15 +369,16 @@ impl EngineClient for LocalEngines {
         Ok(())
     }
 
-    async fn action_image(&self, engine: &str, id: &str, action: &str) -> Result<()> {
+    async fn action_image(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()> {
+        let verb = action.cli_verb();
         let mut cmd = Command::new(engine);
-        cmd.args(["image", action, id]);
-        let output = run_cmd_with_timeout(cmd, ACTION, &format!("image {action}")).await?;
+        cmd.args(["image", verb, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("image {verb}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
                 "Failed to {} image {}: {}",
-                action,
+                verb,
                 id,
                 stderr.trim()
             ));
@@ -381,15 +386,16 @@ impl EngineClient for LocalEngines {
         Ok(())
     }
 
-    async fn action_volume(&self, engine: &str, name: &str, action: &str) -> Result<()> {
+    async fn action_volume(&self, engine: &str, name: &str, action: ResourceAction) -> Result<()> {
+        let verb = action.cli_verb();
         let mut cmd = Command::new(engine);
-        cmd.args(["volume", action, name]);
-        let output = run_cmd_with_timeout(cmd, ACTION, &format!("volume {action}")).await?;
+        cmd.args(["volume", verb, name]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("volume {verb}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
                 "Failed to {} volume {}: {}",
-                action,
+                verb,
                 name,
                 stderr.trim()
             ));
@@ -397,15 +403,16 @@ impl EngineClient for LocalEngines {
         Ok(())
     }
 
-    async fn action_network(&self, engine: &str, id: &str, action: &str) -> Result<()> {
+    async fn action_network(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()> {
+        let verb = action.cli_verb();
         let mut cmd = Command::new(engine);
-        cmd.args(["network", action, id]);
-        let output = run_cmd_with_timeout(cmd, ACTION, &format!("network {action}")).await?;
+        cmd.args(["network", verb, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("network {verb}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
                 "Failed to {} network {}: {}",
-                action,
+                verb,
                 id,
                 stderr.trim()
             ));
@@ -413,15 +420,16 @@ impl EngineClient for LocalEngines {
         Ok(())
     }
 
-    async fn action_pod(&self, engine: &str, id: &str, action: &str) -> Result<()> {
+    async fn action_pod(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()> {
+        let verb = action.cli_verb();
         let mut cmd = Command::new(engine);
-        cmd.args(["pod", action, id]);
-        let output = run_cmd_with_timeout(cmd, ACTION, &format!("pod {action}")).await?;
+        cmd.args(["pod", verb, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("pod {verb}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
                 "Failed to {} pod {}: {}",
-                action,
+                verb,
                 id,
                 stderr.trim()
             ));

@@ -9,6 +9,17 @@ pub enum Tab {
     Pods,
 }
 
+/// An operation awaiting user confirmation in the confirmation popup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingAction {
+    /// A typed resource action against a single selected resource.
+    Resource(crate::podman::ResourceAction),
+    /// Prune dangling images across all active engines.
+    PruneDangling,
+    /// Prune all unused images across all active engines.
+    PruneAll,
+}
+
 impl Tab {
     /// Ordered list of all tabs for keyboard navigation.
     #[must_use]

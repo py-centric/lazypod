@@ -338,22 +338,26 @@ pub fn draw_popups(f: &mut Frame, app: &mut App, area: Rect) {
             .border_style(Style::default().fg(Color::Red));
         let mut msg = "Are you sure you want to perform this action?".to_string();
         if let Some((tab, _engine, id, action)) = &app.pending_action {
-            if action == "prune_dangling" {
-                msg = "Are you sure you want to prune dangling images from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
-            } else if action == "prune_all" {
-                msg = "Are you sure you want to prune ALL unused images from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
-            } else {
-                let related = app.get_related_resources(tab, id);
-                if related.is_empty() {
-                    msg.push_str("\n\nPress 'y' to continue, 'n' to cancel.");
-                } else {
-                    msg.push_str("\n\nThis will also affect:");
-                    for (rt, _, rid) in related {
-                        let _ = write!(msg, "\n - {rt:?} {rid}");
+            match action {
+                crate::app::PendingAction::PruneDangling => {
+                    msg = "Are you sure you want to prune dangling images from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
+                }
+                crate::app::PendingAction::PruneAll => {
+                    msg = "Are you sure you want to prune ALL unused images from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
+                }
+                crate::app::PendingAction::Resource(_) => {
+                    let related = app.get_related_resources(tab, id);
+                    if related.is_empty() {
+                        msg.push_str("\n\nPress 'y' to continue, 'n' to cancel.");
+                    } else {
+                        msg.push_str("\n\nThis will also affect:");
+                        for (rt, _, rid) in related {
+                            let _ = write!(msg, "\n - {rt:?} {rid}");
+                        }
+                        msg.push_str(
+                            "\n\nPress 'y' to continue, 'a' to apply to all related, 'n' to cancel.",
+                        );
                     }
-                    msg.push_str(
-                        "\n\nPress 'y' to continue, 'a' to apply to all related, 'n' to cancel.",
-                    );
                 }
             }
         }

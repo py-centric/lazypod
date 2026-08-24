@@ -1,5 +1,5 @@
-use lazypod::app::{App, CreateContainerForm, CreatePodForm, SearchImageForm, Tab};
-use lazypod::podman::{Container, Image, Network, Pod, SearchResult, Volume};
+use lazypod::app::{App, CreateContainerForm, CreatePodForm, PendingAction, SearchImageForm, Tab};
+use lazypod::podman::{Container, Image, Network, Pod, ResourceAction, SearchResult, Volume};
 use lazypod::ui;
 use ratatui::{backend::TestBackend, Terminal};
 
@@ -234,7 +234,7 @@ fn test_ui_draw_confirmation_popup() {
         Tab::Running,
         "docker".to_string(),
         "c123".to_string(),
-        "stop".to_string(),
+        PendingAction::Resource(ResourceAction::Stop),
     ));
 
     terminal
@@ -347,7 +347,7 @@ fn test_ui_draw_prune_confirmation_popups() {
         Tab::Images,
         "all".to_string(),
         "dangling".to_string(),
-        "prune_dangling".to_string(),
+        PendingAction::PruneDangling,
     ));
 
     terminal
@@ -361,7 +361,7 @@ fn test_ui_draw_prune_confirmation_popups() {
         Tab::Images,
         "all".to_string(),
         "all_unused".to_string(),
-        "prune_all".to_string(),
+        PendingAction::PruneAll,
     ));
 
     terminal

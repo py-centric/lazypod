@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to Lazypod are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- server: RFC 7807 `application/problem+json` error envelope on all REST failure responses.
+- server: mandatory `Idempotency-Key` enforcement on mutating endpoints to deduplicate client retries.
+- server: liveness and readiness health probes with backing-service reachability checks.
+- server: hash-chained JSONL audit ledger with an offline `audit-verify` CLI and fail-closed mutation semantics.
+- server: Prometheus metrics listener plus structured tracing pipeline with secret redaction.
+- mobile: Flutter Android client speaking the OpenAPI v1 contract.
+- mobile: offline banner and stale-data resilience for cached screens.
+- mobile: shared EmptyState widget with call-to-action slot.
+- mobile: PyCentric branding attribution.
+- ops: hardened systemd unit, logrotate profile, environment template, and Prometheus scrape configs for deployments.
+- ops: weekly audit digest script and milestone tracker.
+- ci: Android release pipeline (`release-mobile`) with optional keystore signing, plus an advisory coverage job.
+
+### Changed
+
+- server: auth attempts throttled per source IP; repeat offenders locked out with exponential backoff; every mutation audited end to end.
+- server: graceful SIGTERM shutdown with W3C trace-context propagation across requests.
+- core: engine access extracted into the headless `lazypod-core` crate exposing a typed `CoreEvent` stream.
+- docs: dependency license inventory now generated from exact `Cargo.lock` pins via `task licenses:generate`.
+
+### Fixed
+
+- server: rejected-action audit records are awaited before the error response returns.
+- server: credential-prose redaction gap surfaced by golden tests is closed.
+- server: engine filters are allowlisted and peer addresses populated on audit events.
+- mobile: zero-warning analyze gate restored; navigation, engine parameters, authenticated pairing, and alerts wired.
+- tui: diagnostics rerouted away from the terminal screen; full repaint forced on resize and focus events.

@@ -36,6 +36,8 @@ struct Inner {
     rate_limiter: Arc<crate::ratelimit::AuthRateLimiter>,
     /// Caps concurrent Argon2id verifications (each costs ~64 MiB).
     verify_permits: Arc<tokio::sync::Semaphore>,
+    /// Replay guard keyed by the mutation `Idempotency-Key` header.
+    idempotency: Arc<crate::idempotency::IdempotencyStore>,
     started_at: DateTime<Utc>,
 }
 
@@ -72,6 +74,7 @@ impl AppState {
                 audit,
                 rate_limiter: Arc::new(crate::ratelimit::AuthRateLimiter::from_env()),
                 verify_permits: Arc::new(tokio::sync::Semaphore::new(8)),
+                idempotency: Arc::new(crate::idempotency::IdempotencyStore::new()),
                 started_at: Utc::now(),
             }),
         }
@@ -105,6 +108,12 @@ impl AppState {
     #[must_use]
     pub fn rate_limiter(&self) -> &Arc<crate::ratelimit::AuthRateLimiter> {
         &self.inner.rate_limiter
+    }
+
+    /// Replay guard consulted by every mutating endpoint.
+    #[must_use]
+    pub fn idempotency(&self) -> &Arc<crate::idempotency::IdempotencyStore> {
+        &self.inner.idempotency
     }
 
     /// Acquire one of the bounded Argon2id verification slots.

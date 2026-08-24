@@ -225,6 +225,7 @@ async fn post(router: &axum::Router, uri: &str) -> (StatusCode, Option<String>, 
         .method("POST")
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {TEST_TOKEN}"))
+        .header("idempotency-key", uuid::Uuid::now_v7().to_string())
         .body(axum::body::Body::empty())
         .expect("request");
     let response = router.clone().oneshot(request).await.expect("call");

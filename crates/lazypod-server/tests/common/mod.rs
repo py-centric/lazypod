@@ -24,6 +24,7 @@ use lazypod_server::auth::{hash_secret, AuthVerifier};
 use lazypod_server::state::AppState;
 use serde_json::Value;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 /// Plaintext credential every test authenticates with.
 pub const TEST_TOKEN: &str = "integration-test-token-0123456789";
@@ -244,20 +245,30 @@ pub async fn get_authed(router: &Router, uri: &str) -> (StatusCode, Value) {
 }
 
 /// Issue an authenticated POST with an empty body.
+///
+/// Mutations require a UUID `Idempotency-Key`; each call mints a fresh
+/// one so tests never collide inside the shared router's replay guard.
 pub async fn post_authed(router: &Router, uri: &str) -> (StatusCode, Value) {
+    post_authed_with_key(router, uri, &Uuid::now_v7().to_string()).await
+}
+
+/// Issue an authenticated POST carrying an explicit `Idempotency-Key`.
+pub async fn post_authed_with_key(router: &Router, uri: &str, key: &str) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
         .uri(uri)
+        .header("idempotency-key", key)
         .body(Body::empty())
         .expect("static request parts");
     send(router, request, Some(TEST_TOKEN)).await
 }
 
-/// Issue an unauthenticated POST with an empty body.
+/// Issue an unauthenticated POST with an empty body and a fresh key.
 pub async fn post_anonymous(router: &Router, uri: &str) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
         .uri(uri)
+        .header("idempotency-key", Uuid::now_v7().to_string())
         .body(Body::empty())
         .expect("static request parts");
     send(router, request, None).await

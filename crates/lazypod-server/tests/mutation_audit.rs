@@ -33,17 +33,29 @@ use common::TEST_TOKEN;
 #[derive(Default)]
 struct RecordingSink {
     records: Mutex<Vec<String>>,
+    /// Canonical JSON of every record, for correlation-detail assertions.
+    raw: Mutex<Vec<String>>,
 }
 
 impl RecordingSink {
     fn events(&self) -> Vec<String> {
         self.records.lock().expect("no poison").clone()
     }
+
+    fn raw_lines(&self) -> Vec<String> {
+        self.raw.lock().expect("no poison").clone()
+    }
 }
 
 #[async_trait]
 impl AuditSink for RecordingSink {
     async fn record(&self, record: AuditRecord) -> Result<(), AuditError> {
+        // Serialize before the match: the tag computation partially moves
+        // fields out of the event payload.
+        self.raw
+            .lock()
+            .expect("no poison")
+            .push(serde_json::to_string(&record).expect("record serializes"));
         let tag = match record.event {
             AuditEvent::ActionAttempted { kind, action, .. } => {
                 format!("attempted:{kind}:{action}")
@@ -215,10 +227,15 @@ fn app_with_sink(fail_actions: bool) -> (axum::Router, Arc<RecordingSink>) {
 }
 
 async fn post(router: &axum::Router, uri: &str) -> (StatusCode, Value) {
+    post_with_key(&router, uri, &uuid::Uuid::now_v7().to_string()).await
+}
+
+async fn post_with_key(router: &axum::Router, uri: &str, key: &str) -> (StatusCode, Value) {
     let request = axum::http::Request::builder()
         .method("POST")
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {TEST_TOKEN}"))
+        .header("idempotency-key", key)
         .body(axum::body::Body::empty())
         .expect("request");
     let response = router.clone().oneshot(request).await.expect("call");
@@ -289,5 +306,30 @@ async fn failed_action_records_attempted_then_rejected() {
     assert!(
         events.iter().any(|e| e.starts_with("rejected:container")),
         "rejected must be recorded: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn audit_records_carry_the_idempotency_key() {
+    let (router, sink) = app_with_sink(false);
+    let key = uuid::Uuid::now_v7().to_string();
+
+    let (status, _) = post_with_key(
+        &router,
+        "/api/v1/container/c1/actions/stop?engine=mock",
+        &key,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    wait_for(&sink, 2).await;
+    let raw_lines = sink.raw_lines();
+    let carrying: Vec<&String> = raw_lines
+        .iter()
+        .filter(|line| line.contains(&format!("\"idempotency_key\":\"{key}\"")))
+        .collect();
+    assert!(
+        carrying.len() >= 2,
+        "attempted and accepted frames must both carry the key: {raw_lines:?}"
     );
 }

@@ -6,23 +6,34 @@
 //! This module is compiled and mounted ONLY when the `actions` cargo
 //! feature is enabled. Default builds never expose mutations: the route
 //! pattern simply does not exist and requests fall through to a 404.
+//!
+//! Every mutation MUST carry a UUID-formatted `Idempotency-Key` header:
+//! requests without one are rejected (`400 missing_idempotency_key`) and
+//! reuse of an admitted key inside the retention window is answered with
+//! `409 idempotency_conflict` instead of re-executing the operation. The
+//! accepted key rides on every audit record of the mutation lifecycle as a
+//! request correlation detail.
 
 use axum::extract::{Path, RawQuery, State};
+use axum::http::{HeaderMap, HeaderName};
 use axum::routing::post;
 use axum::{Json, Router};
 use lazypod_core::command;
 use lazypod_core::resource_action::{ResourceAction, ResourceKind};
 use lazypod_core::ResourceRef;
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::audit::types::{AuditEvent, AuditRecord};
 use crate::error::ApiError;
-use crate::middleware::request_id::RequestId;
 use crate::state::AppState;
 
 use super::pagination::query_pairs;
 use super::support::{require_engine_param, run_engine};
 use super::validators;
+
+/// Canonical header carrying the client-chosen idempotency key.
+pub static IDEMPOTENCY_KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
 /// Mutation route table, merged into the `/api/v1` nest by the composer.
 pub(super) fn action_routes() -> Router<AppState> {
@@ -38,24 +49,63 @@ struct ActionResponse {
     engine: String,
 }
 
+/// Extract and validate the mandatory UUID `Idempotency-Key` header.
+///
+/// # Errors
+/// Returns [`ApiError::MissingIdempotencyKey`] when the header is absent,
+/// blank or not a syntactically valid UUID.
+fn require_idempotency_key(headers: &HeaderMap) -> Result<String, ApiError> {
+    let raw = headers
+        .get(&IDEMPOTENCY_KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            ApiError::MissingIdempotencyKey(
+                "the Idempotency-Key header is required for mutations and must be a UUID"
+                    .to_owned(),
+            )
+        })?;
+    Uuid::parse_str(raw).map(|_| raw.to_owned()).map_err(|_| {
+        ApiError::MissingIdempotencyKey(format!(
+            "the Idempotency-Key header must be a valid UUID; got {raw:?}"
+        ))
+    })
+}
+
 async fn apply_action(
     State(state): State<AppState>,
     Path((kind_raw, id, action_raw)): Path<(String, String, String)>,
     RawQuery(raw_query): RawQuery,
     req_headers: axum::http::HeaderMap,
 ) -> Result<Json<ActionResponse>, ApiError> {
+    // Admission precondition: every mutation must identify itself.
+    let idempotency_key = require_idempotency_key(&req_headers)?;
+
     let pairs = query_pairs(raw_query)?;
     let kind = parse_kind(&kind_raw)?;
     let action = parse_action(&action_raw)?;
     validators::validate_resource_id(&id, "id")?;
     let engine = require_engine_param(&pairs)?;
 
+    // Replay guard: the second bearer of a consumed key is refused before
+    // any audit emission or engine dispatch so replays can neither
+    // re-execute the operation nor duplicate its ledger trail.
+    if !state.idempotency().try_admit(&idempotency_key) {
+        return Err(ApiError::IdempotencyConflict(format!(
+            "an operation with Idempotency-Key {idempotency_key} was already admitted"
+        )));
+    }
+
     let reference = ResourceRef { kind, id, engine };
     let action_str = action_name(action);
 
     // Attempted: mandatory admission BEFORE the engine call so the ledger
-    // can never miss a dispatched mutation.
-    emit_mutation(
+    // can never miss a dispatched mutation. The result is deliberately
+    // discarded: a transient admission failure must not abort the
+    // dispatch, and the accepted/rejected frame below still surfaces any
+    // persistent pipeline failure.
+    let _ = emit_mutation(
         &state,
         &req_headers,
         AuditEvent::ActionAttempted {
@@ -64,6 +114,7 @@ async fn apply_action(
             engine: reference.engine.clone(),
             action: action_str.to_owned(),
             reason: None,
+            idempotency_key: Some(idempotency_key.clone()),
         },
         "success",
     )
@@ -83,6 +134,7 @@ async fn apply_action(
                     engine: reference.engine.clone(),
                     action: action_str.to_owned(),
                     reason: None,
+                    idempotency_key: Some(idempotency_key.clone()),
                 },
                 "success",
             )
@@ -113,6 +165,7 @@ async fn apply_action(
                     engine: reference.engine.clone(),
                     action: action_str.to_owned(),
                     reason: Some(reason),
+                    idempotency_key: Some(idempotency_key),
                 },
                 "denied",
             )
@@ -244,5 +297,61 @@ mod tests {
             let parsed = parse_action(raw).expect("known action");
             assert_eq!(action_name(parsed), raw);
         }
+    }
+
+    #[test]
+    fn test_missing_idempotency_key_is_rejected() {
+        let headers = HeaderMap::new();
+        let outcome = require_idempotency_key(&headers);
+        match outcome {
+            Err(ApiError::MissingIdempotencyKey(detail)) => {
+                assert!(detail.contains("required"), "{detail}");
+            }
+            other => panic!("expected missing key rejection, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_malformed_idempotency_key_is_rejected() {
+        for bad in [
+            "not-a-uuid",
+            "12345",
+            "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz",
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                &IDEMPOTENCY_KEY_HEADER,
+                axum::http::HeaderValue::from_str(bad).expect("header value"),
+            );
+            let outcome = require_idempotency_key(&headers);
+            assert!(
+                matches!(outcome, Err(ApiError::MissingIdempotencyKey(_))),
+                "{bad} must be rejected as non-UUID"
+            );
+        }
+    }
+
+    #[test]
+    fn test_valid_uuid_key_is_accepted_verbatim() {
+        let key = Uuid::now_v7().to_string();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            &IDEMPOTENCY_KEY_HEADER,
+            axum::http::HeaderValue::from_str(&key).expect("header value"),
+        );
+        assert_eq!(require_idempotency_key(&headers).expect("valid"), key);
+    }
+
+    #[test]
+    fn test_blank_idempotency_key_is_rejected() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            &IDEMPOTENCY_KEY_HEADER,
+            axum::http::HeaderValue::from_static("   "),
+        );
+        assert!(matches!(
+            require_idempotency_key(&headers),
+            Err(ApiError::MissingIdempotencyKey(_))
+        ));
     }
 }

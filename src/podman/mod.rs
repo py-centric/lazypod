@@ -1,6 +1,12 @@
+pub mod budget;
 pub mod models;
 
 use anyhow::Result;
+#[allow(unused_imports)]
+pub use budget::{
+    ACTION, INSPECT, LIST, LIST_IMAGES, LOGS_SNAPSHOT, PRUNE, PULL, REGISTRIES_WRITE,
+    RUN_OR_CREATE, SEARCH, TAG_HISTORY,
+};
 #[allow(unused_imports)]
 pub use models::{Container, Image, Network, Pod, PodContainer, PortMapping, SearchResult, Volume};
 use tokio::process::Command;
@@ -43,12 +49,13 @@ pub struct LocalEngines;
 async fn run_cmd_with_timeout(
     mut cmd: Command,
     timeout_ms: u64,
+    operation: &str,
 ) -> std::io::Result<std::process::Output> {
     match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), cmd.output()).await {
         Ok(res) => res,
         Err(_) => Err(std::io::Error::new(
             std::io::ErrorKind::TimedOut,
-            "engine command timed out",
+            format!("{operation} timed out after {timeout_ms}ms"),
         )),
     }
 }
@@ -66,7 +73,7 @@ impl EngineClient for LocalEngines {
                 if engine == "podman" {
                     cmd.arg("--pod");
                 }
-                let output = run_cmd_with_timeout(cmd, 5000).await;
+                let output = run_cmd_with_timeout(cmd, LIST, "list resources").await;
                 (engine, output)
             }));
         }
@@ -120,7 +127,7 @@ impl EngineClient for LocalEngines {
             handles.push(tokio::spawn(async move {
                 let mut cmd = Command::new(&engine);
                 cmd.args(["images", "-a", "--format", "{{json .}}"]);
-                let output = run_cmd_with_timeout(cmd, 10000).await;
+                let output = run_cmd_with_timeout(cmd, LIST_IMAGES, "list images").await;
                 (engine, output)
             }));
         }
@@ -174,7 +181,7 @@ impl EngineClient for LocalEngines {
             handles.push(tokio::spawn(async move {
                 let mut cmd = Command::new(&engine);
                 cmd.args(["volume", "ls", "--format", "json"]);
-                let output = run_cmd_with_timeout(cmd, 5000).await;
+                let output = run_cmd_with_timeout(cmd, LIST, "list resources").await;
                 (engine, output)
             }));
         }
@@ -228,7 +235,7 @@ impl EngineClient for LocalEngines {
             handles.push(tokio::spawn(async move {
                 let mut cmd = Command::new(&engine);
                 cmd.args(["network", "ls", "--format", "json"]);
-                let output = run_cmd_with_timeout(cmd, 5000).await;
+                let output = run_cmd_with_timeout(cmd, LIST, "list resources").await;
                 (engine, output)
             }));
         }
@@ -292,7 +299,7 @@ impl EngineClient for LocalEngines {
                 }
                 let mut cmd = Command::new(&engine);
                 cmd.args(["pod", "ps", "--format", "json"]);
-                let output = run_cmd_with_timeout(cmd, 5000).await;
+                let output = run_cmd_with_timeout(cmd, LIST, "list resources").await;
                 (engine, output)
             }));
         }
@@ -343,7 +350,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn action_container(&self, engine: &str, id: &str, action: &str) -> Result<()> {
-        let output = Command::new(engine).args([action, id]).output().await?;
+        let mut cmd = Command::new(engine);
+        cmd.args([action, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("container {action}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
@@ -357,10 +366,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn action_image(&self, engine: &str, id: &str, action: &str) -> Result<()> {
-        let output = Command::new(engine)
-            .args(["image", action, id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["image", action, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("image {action}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
@@ -374,10 +382,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn action_volume(&self, engine: &str, name: &str, action: &str) -> Result<()> {
-        let output = Command::new(engine)
-            .args(["volume", action, name])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["volume", action, name]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("volume {action}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
@@ -391,10 +398,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn action_network(&self, engine: &str, id: &str, action: &str) -> Result<()> {
-        let output = Command::new(engine)
-            .args(["network", action, id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["network", action, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("network {action}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
@@ -408,10 +414,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn action_pod(&self, engine: &str, id: &str, action: &str) -> Result<()> {
-        let output = Command::new(engine)
-            .args(["pod", action, id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["pod", action, id]);
+        let output = run_cmd_with_timeout(cmd, ACTION, &format!("pod {action}")).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!(
@@ -474,7 +479,7 @@ impl EngineClient for LocalEngines {
             }
         }
 
-        let output = cmd.output().await?;
+        let output = run_cmd_with_timeout(cmd, RUN_OR_CREATE, "run container").await?;
         if !output.status.success() {
             return Err(anyhow::anyhow!("Failed to run container: {output:?}"));
         }
@@ -500,7 +505,7 @@ impl EngineClient for LocalEngines {
             cmd.arg("--share").arg(share);
         }
 
-        let output = cmd.output().await?;
+        let output = run_cmd_with_timeout(cmd, RUN_OR_CREATE, "create pod").await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(anyhow::anyhow!("Failed to create pod: {}", stderr.trim()));
@@ -511,10 +516,9 @@ impl EngineClient for LocalEngines {
     async fn search_images(&self, engines: &[String], term: &str) -> Result<Vec<SearchResult>> {
         let mut all_results = Vec::new();
         for engine in engines {
-            let output = Command::new(engine)
-                .args(["search", term, "--format", "json"])
-                .output()
-                .await;
+            let mut cmd = Command::new(engine);
+            cmd.args(["search", term, "--format", "json"]);
+            let output = run_cmd_with_timeout(cmd, SEARCH, "search images").await;
 
             if let Ok(out) = output {
                 if out.status.success() {
@@ -527,15 +531,23 @@ impl EngineClient for LocalEngines {
     }
 
     async fn pull_image(&self, engine: &str, image: &str) -> Result<()> {
-        Command::new(engine).args(["pull", image]).output().await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["pull", image]);
+        let output = run_cmd_with_timeout(cmd, PULL, "pull image").await?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(anyhow::anyhow!(
+                "Failed to pull image {image}: {}",
+                stderr.trim()
+            ));
+        }
         Ok(())
     }
 
     async fn get_container_logs(&self, engine: &str, id: &str) -> Result<Vec<String>> {
-        let output = Command::new(engine)
-            .args(["logs", "--tail", "50", id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["logs", "--tail", "50", id]);
+        let output = run_cmd_with_timeout(cmd, LOGS_SNAPSHOT, "container logs").await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -551,10 +563,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn get_pod_logs(&self, engine: &str, pod_id: &str) -> Result<Vec<String>> {
-        let output = Command::new(engine)
-            .args(["pod", "logs", "--tail", "50", pod_id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["pod", "logs", "--tail", "50", pod_id]);
+        let output = run_cmd_with_timeout(cmd, LOGS_SNAPSHOT, "pod logs").await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -570,7 +581,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn get_container_inspect(&self, engine: &str, id: &str) -> Result<String> {
-        let output = Command::new(engine).args(["inspect", id]).output().await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["inspect", id]);
+        let output = run_cmd_with_timeout(cmd, INSPECT, "inspect resource").await?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -593,7 +606,7 @@ impl EngineClient for LocalEngines {
 
     async fn configure_registries(&self, registries_csv: &str) -> Result<()> {
         let registries_csv = registries_csv.to_string();
-        tokio::task::spawn_blocking(move || {
+        let write_op = tokio::task::spawn_blocking(move || {
             let registry_list: Vec<&str> = registries_csv
                 .split(',')
                 .map(str::trim)
@@ -637,9 +650,17 @@ impl EngineClient for LocalEngines {
             new_lines.push(String::new());
 
             std::fs::write(conf_path, new_lines.join("\n"))
-        })
-        .await??;
-        Ok(())
+        });
+        match tokio::time::timeout(std::time::Duration::from_millis(REGISTRIES_WRITE), write_op)
+            .await
+        {
+            Ok(Ok(Ok(()))) => Ok(()),
+            Ok(Ok(Err(e))) => Err(e.into()),
+            Ok(Err(e)) => Err(e.into()),
+            Err(_) => Err(anyhow::anyhow!(
+                "configure registries timed out after {REGISTRIES_WRITE}ms"
+            )),
+        }
     }
 
     async fn prune_images(&self, engines: &[String], all: bool) -> Result<String> {
@@ -652,7 +673,7 @@ impl EngineClient for LocalEngines {
             if all {
                 cmd.arg("-a");
             }
-            let output = run_cmd_with_timeout(cmd, 15000).await;
+            let output = run_cmd_with_timeout(cmd, PRUNE, "prune images").await;
             match output {
                 Ok(out) => {
                     if out.status.success() {
@@ -682,10 +703,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn tag_image(&self, engine: &str, image_id: &str, target_tag: &str) -> Result<()> {
-        let output = Command::new(engine)
-            .args(["tag", image_id, target_tag])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["tag", image_id, target_tag]);
+        let output = run_cmd_with_timeout(cmd, TAG_HISTORY, "tag image").await?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -698,10 +718,9 @@ impl EngineClient for LocalEngines {
     }
 
     async fn get_image_history(&self, engine: &str, image_id: &str) -> Result<Vec<String>> {
-        let output = Command::new(engine)
-            .args(["history", "--no-trunc", image_id])
-            .output()
-            .await?;
+        let mut cmd = Command::new(engine);
+        cmd.args(["history", "--no-trunc", image_id]);
+        let output = run_cmd_with_timeout(cmd, TAG_HISTORY, "image history").await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let mut lines = Vec::new();

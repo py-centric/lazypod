@@ -66,6 +66,9 @@
   "filterRunning": "Running",
   "filterStopped": "Stopped",
   "containersEmpty": "No containers match this filter yet.",
+  "containersEmptyTitle": "No containers found",
+  "logsEmptyTitle": "No log output",
+  "inspectEmptyTitle": "No inspect data",
   "statusDotSemantics": "Container state: {state}",
   "@statusDotSemantics": {
     "placeholders": {

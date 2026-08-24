@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/utils/format.dart';
 import '../../l10n/l10n.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/status_chip.dart';
 
 /// Container detail with two tabs:
@@ -255,7 +256,14 @@ class _InspectTab extends ConsumerWidget {
             data: (result) {
               final pretty = prettyJson(result.output);
               if (pretty.isEmpty) {
-                return Center(child: Text(l10n.inspectEmpty));
+                return EmptyState(
+                  icon: Icons.data_object_outlined,
+                  title: l10n.inspectEmptyTitle,
+                  explanation: l10n.inspectEmpty,
+                  actionLabel: l10n.retryLabel,
+                  onAction: () =>
+                      ref.invalidate(containerInspectProvider(containerId)),
+                );
               }
               return SelectionArea(
                 child: ListView(

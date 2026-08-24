@@ -346,6 +346,24 @@ abstract class AppLocalizations {
   /// **'No containers match this filter yet.'**
   String get containersEmpty;
 
+  /// No description provided for @containersEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No containers found'**
+  String get containersEmptyTitle;
+
+  /// No description provided for @logsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No log output'**
+  String get logsEmptyTitle;
+
+  /// No description provided for @inspectEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No inspect data'**
+  String get inspectEmptyTitle;
+
   /// No description provided for @statusDotSemantics.
   ///
   /// In en, this message translates to:

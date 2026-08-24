@@ -148,6 +148,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get containersEmpty => 'No containers match this filter yet.';
 
   @override
+  String get containersEmptyTitle => 'No containers found';
+
+  @override
+  String get logsEmptyTitle => 'No log output';
+
+  @override
+  String get inspectEmptyTitle => 'No inspect data';
+
+  @override
   String statusDotSemantics(String state) {
     return 'Container state: $state';
   }

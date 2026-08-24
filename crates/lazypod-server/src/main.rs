@@ -223,10 +223,13 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
         },
     ));
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("server accept loop")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .context("server accept loop")?;
 
     let final_hash = state.audit().tail_hash().unwrap_or_default();
     state.audit().emit_best_effort(AuditRecord::system_event(

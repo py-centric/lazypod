@@ -141,6 +141,73 @@ Minimal Alert Rules
      - Data-refresh latency exceeds SLO threshold
      - Check dispatcher backlog and engine responsiveness.
 
+Service Level Objectives
+------------------------
+
+The server commits to the constitution's SLO baseline, measured by the external
+Prometheus instance over a rolling window:
+
+.. list-table::
+   :widths: 30 30 40
+   :header-rows: 1
+
+   * - Objective
+     - Target
+     - Window
+   * - Availability
+     - >= 99.9%
+     - Rolling 30 days
+   * - API latency (p95)
+     - < 200 ms
+     - Rolling 30 days
+   * - API latency (p99)
+     - < 500 ms
+     - Rolling 30 days
+
+Error Budget Governance
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A 99.9% availability target leaves an error budget of roughly **43 minutes** of
+allowable failed service per rolling 30 days (or the equivalent burn across the
+latency objectives). Governance thresholds:
+
+- **> 50% budget depletion**: mandatory architecture review before further
+  feature work; findings feed the weekly digest below.
+- **100% depletion**: feature deployment freezes in favor of stability fixes
+  until the recovered window lifts consumption back under the threshold.
+
+Measurement Sources
+~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :widths: 26 42 32
+   :header-rows: 1
+
+   * - SLO
+     - Metric (measurement source)
+     - Notes
+   * - Availability
+     - ``up{job="lazypod-server"}`` over the rolling window (scrape success of the loopback :9108 listener)
+     - Immediate outages page via ServiceDown; the SLO tracks the aggregate ratio.
+   * - API latency p95 / p99
+     - ``http_request_duration_seconds`` histogram buckets reduced with ``histogram_quantile``
+     - Recorded at the router boundary so auth middleware cost is included.
+   * - Error budget burn
+     - Derived from the two sources above (availability shortfall plus latency-SLO burn)
+     - ``auth_failures_total`` is adjacent security signal feeding AuthFailureBurst, not the availability budget.
+
+.. note::
+
+    Honest status of the measurement chain: long-term storage and alerting
+    rules exist in ``deploy/prometheus/alerts.yml`` and the scrape job fragment
+    in ``deploy/prometheus/scrape.yml``, both merged into the pre-existing
+    external Prometheus. Of the three sources above, ``up`` and the
+    auth-failure counter are emitted today; the request-duration histogram is
+    the designated latency source but its emission point at the router boundary
+    is not yet wired into the server binary, so latency SLO reporting starts
+    only once that instrument lands. Until then, latency figures must not be
+    quoted as SLO evidence.
+
 Operational Review Workflow
 ---------------------------
 

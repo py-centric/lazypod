@@ -12,3 +12,4 @@ this directory.
 | [ADR-0005](adr-0005-read-only-default-posture.md) | Read-Only Default Posture with Compile-Time Actions Gate | ACCEPTED | 2026-08-24 |
 | [ADR-0006](adr-0006-paired-token-authn.md) | Paired Bearer Tokens as Mandatory Authentication | ACCEPTED | 2026-08-24 |
 | [ADR-0007](adr-0007-rootless-podman-apiengines.md) | Rootless Podman via API-Backed Engines | NOT WRITTEN (outline) | 2026-08-24 |
+| [ADR-0008](adr-0008-rate-limiting-lockout.md) | Authentication Rate Limiting via In-Process Lockout Instead of slowapi | ACCEPTED (deviation) | 2026-08-25 |

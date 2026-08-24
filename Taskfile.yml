@@ -32,15 +32,26 @@ tasks:
     cmds:
       - '{{.CARGO_BIN}} run'
 
-  test:
-    desc: Run unit and integration tests
+  server:build:
+    desc: Build the lazypod-server crate binary
     cmds:
-      - '{{.CARGO_BIN}} test --verbose'
+      - '{{.CARGO_BIN}} build -p lazypod-server'
+
+  server:test:
+    desc: Run both server test legs (workspace default plus opt-in actions feature)
+    cmds:
+      - '{{.CARGO_BIN}} test --workspace --verbose'
+      - '{{.CARGO_BIN}} test -p lazypod-server --features actions --verbose'
+
+  test:
+    desc: Run unit and integration tests across the whole workspace
+    cmds:
+      - '{{.CARGO_BIN}} test --workspace --verbose'
 
   lint:
-    desc: Run Clippy static analysis with strict pedantic checks
+    desc: Run Clippy static analysis with strict pedantic checks across the workspace
     cmds:
-      - '{{.CARGO_BIN}} clippy -- -D warnings -W clippy::pedantic'
+      - '{{.CARGO_BIN}} clippy --workspace --all-targets -- -D warnings -W clippy::pedantic'
 
   fmt:
     desc: Format source code with rustfmt

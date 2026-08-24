@@ -104,7 +104,7 @@ async fn apply_action(
         }
         Err(err) => {
             let reason = format!("{}: {}", err.code(), err);
-            let _ = emit_mutation(
+            if let Err(audit_err) = emit_mutation(
                 &state,
                 &req_headers,
                 AuditEvent::ActionRejected {
@@ -115,7 +115,15 @@ async fn apply_action(
                     reason: Some(reason),
                 },
                 "denied",
-            );
+            )
+            .await
+            {
+                tracing::error!(
+                    target: "audit",
+                    error = %audit_err,
+                    "mutation rejected but its audit record could not be persisted"
+                );
+            }
             Err(err)
         }
     }

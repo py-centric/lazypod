@@ -1,0 +1,89 @@
+// Copyright (C) 2026 lazypod contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
+
+/// Serializable, transport-agnostic event emitted by core operations.
+///
+/// Frontends (TUI, headless clients, IPC bridges) receive these events and
+/// map them onto their own internal action types.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum CoreEvent {
+    /// Full inventory refresh across all active engines.
+    Snapshot {
+        running: Vec<Container>,
+        stopped: Vec<Container>,
+        images: Vec<Image>,
+        volumes: Vec<Volume>,
+        networks: Vec<Network>,
+        pods: Vec<Pod>,
+        /// Instant at which the snapshot was generated.
+        generated_at: DateTime<Utc>,
+    },
+    /// Bounded log snapshot for the selected container or pod.
+    LogsRefreshed { logs: Vec<String> },
+    /// Registry search results for a query.
+    SearchResults { results: Vec<SearchResult> },
+    /// Raw inspect output for the selected resource.
+    InspectResult { output: String },
+    /// Layer history for the selected image.
+    ImageHistoryRefreshed { history: Vec<String> },
+    /// Prune finished with a human-readable summary per engine.
+    PruneComplete { message: String },
+    /// An image pull finished.
+    PullComplete,
+    /// A mutation (action, create, tag, registry write) finished.
+    ActionComplete,
+    /// An operation failed; carries a user-presentable message.
+    Error { message: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_error_event_tagged_roundtrip() {
+        let json = serde_json::to_string(&CoreEvent::Error {
+            message: "boom".into(),
+        })
+        .expect("serialize");
+        assert_eq!(json, r#"{"type":"error","message":"boom"}"#);
+        let back: CoreEvent = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(
+            back,
+            CoreEvent::Error {
+                message: "boom".into()
+            }
+        );
+    }
+
+    #[test]
+    fn test_pull_complete_tag() {
+        let json = serde_json::to_string(&CoreEvent::PullComplete).expect("serialize");
+        assert_eq!(json, r#"{"type":"pull_complete"}"#);
+        let back: CoreEvent = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back, CoreEvent::PullComplete);
+    }
+
+    #[test]
+    fn test_snapshot_roundtrip_preserves_generated_at() {
+        let event = CoreEvent::Snapshot {
+            running: vec![],
+            stopped: vec![],
+            images: vec![],
+            volumes: vec![],
+            networks: vec![],
+            pods: vec![],
+            generated_at: Utc::now(),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(json.contains(r#""type":"snapshot""#));
+        let back: CoreEvent = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back, event);
+    }
+}

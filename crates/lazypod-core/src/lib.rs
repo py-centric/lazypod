@@ -5,6 +5,7 @@
 //! resource actions, usable from the TUI or any headless client.
 
 pub mod engine;
+pub mod event;
 pub mod models;
 pub mod resource_action;
 

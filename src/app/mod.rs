@@ -15,6 +15,7 @@ use crate::events::EventHandler;
 use crate::ui;
 pub use forms::*;
 use lazypod_core::engine::{EngineClient, LocalEngines};
+use lazypod_core::event::CoreEvent;
 use lazypod_core::{Container, Image, Network, Pod, Volume};
 pub use state::{EngineView, PendingAction, Tab};
 
@@ -363,14 +364,15 @@ impl App {
             }
             // Redraw is intercepted in `run` (it needs terminal access).
             Action::Tick | Action::Redraw => (),
-            Action::DataRefreshed {
+            Action::Core(CoreEvent::Snapshot {
                 running,
                 stopped,
                 images,
                 volumes,
                 networks,
                 pods,
-            } => {
+                ..
+            }) => {
                 self.running = running;
                 self.stopped = stopped;
                 self.images = images;
@@ -392,7 +394,7 @@ impl App {
                 self.load_current_index();
                 dispatcher::trigger_fetch_logs(self);
             }
-            Action::LogsRefreshed { logs } => {
+            Action::Core(CoreEvent::LogsRefreshed { logs }) => {
                 self.container_logs = logs;
                 if self.logs_focused && self.container_logs.is_empty() {
                     self.logs_state.select(None);
@@ -407,35 +409,35 @@ impl App {
                     self.logs_state.select(None);
                 }
             }
-            Action::SearchResults { results } => {
+            Action::Core(CoreEvent::SearchResults { results }) => {
                 if let Some(form) = &mut self.search_image_form {
                     form.results = results;
                     form.selected = 0;
                     form.is_searching = false;
                 }
             }
-            Action::InspectResult { output } => {
+            Action::Core(CoreEvent::InspectResult { output }) => {
                 self.inspect_popup = Some(output);
                 self.inspect_scroll = 0;
             }
-            Action::ImageHistoryRefreshed { history } => {
+            Action::Core(CoreEvent::ImageHistoryRefreshed { history }) => {
                 self.image_history = history;
             }
-            Action::PruneComplete { message } => {
+            Action::Core(CoreEvent::PruneComplete { message }) => {
                 self.status_message = Some(message);
                 dispatcher::trigger_refresh_data(self);
             }
-            Action::PullComplete => {
+            Action::Core(CoreEvent::PullComplete) => {
                 self.is_pulling = false;
                 self.direct_pull_form = None;
                 self.search_image_form = None;
                 dispatcher::trigger_refresh_data(self);
             }
-            Action::ActionComplete => {
+            Action::Core(CoreEvent::ActionComplete) => {
                 self.status_message = None;
                 dispatcher::trigger_refresh_data(self);
             }
-            Action::Error { message } => {
+            Action::Core(CoreEvent::Error { message }) => {
                 self.propagate_error(message);
             }
             Action::Key(k) => input::handle_key(self, k),
@@ -512,14 +514,15 @@ mod tests {
     async fn test_app_update_navigation() {
         let mut app = App::with_client(Box::new(MockEngine));
 
-        app.update(Action::DataRefreshed {
+        app.update(Action::Core(CoreEvent::Snapshot {
             running: vec![],
             stopped: vec![],
             images: vec![],
             volumes: vec![],
             networks: vec![],
             pods: vec![],
-        });
+            generated_at: chrono::Utc::now(),
+        }));
 
         assert_eq!(app.selected_index, 0);
         assert_eq!(app.active_tab, Tab::Running);
@@ -586,18 +589,18 @@ mod tests {
     #[test]
     fn test_error_handling() {
         let mut app = App::with_client(Box::new(MockEngine));
-        app.update(Action::Error {
+        app.update(Action::Core(CoreEvent::Error {
             message: "Test error".to_string(),
-        });
+        }));
         assert_eq!(app.status_message, Some("Test error".to_string()));
     }
 
     #[test]
     fn test_inspect_popup() {
         let mut app = App::with_client(Box::new(MockEngine));
-        app.update(Action::InspectResult {
+        app.update(Action::Core(CoreEvent::InspectResult {
             output: "test output".to_string(),
-        });
+        }));
         assert_eq!(app.inspect_popup, Some("test output".to_string()));
     }
 }

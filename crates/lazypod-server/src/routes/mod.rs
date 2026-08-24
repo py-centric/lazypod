@@ -38,20 +38,21 @@ struct VersionPayload {
     name: &'static str,
     version: &'static str,
     api_version: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    capabilities: Option<Vec<&'static str>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    capabilities: Vec<&'static str>,
 }
 
 /// Compile-time capability advertisement: `["actions"]` only when built
-/// with the opt-in `actions` feature.
-fn capabilities() -> Option<Vec<&'static str>> {
+/// with the opt-in `actions` feature; empty (and omitted on the wire)
+/// otherwise.
+fn capabilities() -> Vec<&'static str> {
     #[cfg(feature = "actions")]
     {
-        Some(vec!["actions"])
+        vec!["actions"]
     }
     #[cfg(not(feature = "actions"))]
     {
-        None
+        Vec::new()
     }
 }
 
@@ -71,7 +72,6 @@ fn api_routes() -> Router<AppState> {
 /// Layer order (outermost first): request-id propagation, HTTP tracing,
 /// then bearer auth scoped strictly to the `/api/v1` nest. Unmatched paths
 /// fall through to envelope-rendering 404s without touching the auth gate.
-#[must_use]
 pub fn build_router(state: AppState) -> Router {
     let api = api_routes()
         .fallback(api_fallback)

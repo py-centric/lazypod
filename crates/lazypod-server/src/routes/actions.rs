@@ -47,11 +47,7 @@ async fn apply_action(
     validators::validate_resource_id(&id, "id")?;
     let engine = require_engine_param(&pairs)?;
 
-    let reference = ResourceRef {
-        kind,
-        id,
-        engine,
-    };
+    let reference = ResourceRef { kind, id, engine };
 
     run_engine(command::apply_action(state.ctx(), &reference, action)).await?;
 
@@ -89,7 +85,7 @@ fn parse_action(raw: &str) -> Result<ResourceAction, ApiError> {
     })
 }
 
-/// Render an action back to its canonical snake_case wire name.
+/// Render an action back to its canonical `snake_case` wire name.
 fn action_name(action: ResourceAction) -> &'static str {
     match action {
         ResourceAction::Start => "start",
@@ -115,17 +111,32 @@ mod tests {
 
     #[test]
     fn test_parses_known_kinds_and_actions() {
-        assert_eq!(parse_kind("container").expect("kind"), ResourceKind::Container);
+        assert_eq!(
+            parse_kind("container").expect("kind"),
+            ResourceKind::Container
+        );
         assert_eq!(parse_kind("pod").expect("kind"), ResourceKind::Pod);
-        assert_eq!(parse_action("remove").expect("action"), ResourceAction::Remove);
-        assert_eq!(parse_action("restart").expect("action"), ResourceAction::Restart);
+        assert_eq!(
+            parse_action("remove").expect("action"),
+            ResourceAction::Remove
+        );
+        assert_eq!(
+            parse_action("restart").expect("action"),
+            ResourceAction::Restart
+        );
     }
 
     #[test]
     fn test_rejects_unknown_segments() {
-        assert!(matches!(parse_kind("containers"), Err(ApiError::BadRequest(_))));
+        assert!(matches!(
+            parse_kind("containers"),
+            Err(ApiError::BadRequest(_))
+        ));
         assert!(matches!(parse_kind(""), Err(ApiError::BadRequest(_))));
-        assert!(matches!(parse_action("delete"), Err(ApiError::BadRequest(_))));
+        assert!(matches!(
+            parse_action("delete"),
+            Err(ApiError::BadRequest(_))
+        ));
         assert!(matches!(parse_action(""), Err(ApiError::BadRequest(_))));
     }
 

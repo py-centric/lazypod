@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use lazypod_core::command::CommandCtx;
 use lazypod_core::engine::EngineClient;
 
+use crate::audit::writer::AuditHandle;
 use crate::auth::AuthVerifier;
 
 /// Placeholder resource deny list.
@@ -31,6 +32,7 @@ struct Inner {
     ctx: CommandCtx,
     auth: AuthVerifier,
     deny_list: DenyList,
+    audit: AuditHandle,
     started_at: DateTime<Utc>,
 }
 
@@ -42,13 +44,29 @@ pub struct AppState {
 
 impl AppState {
     /// Assemble state from an engine client, engine list and verifier.
+    ///
+    /// The audit handle starts in disabled mode (always healthy, discards
+    /// everything); use [`AppState::new_with_audit`] to attach a live
+    /// pipeline.
     #[must_use]
     pub fn new(client: Arc<dyn EngineClient>, engines: Vec<String>, auth: AuthVerifier) -> Self {
+        Self::new_with_audit(client, engines, auth, AuditHandle::disabled())
+    }
+
+    /// Assemble state with an explicit audit pipeline handle.
+    #[must_use]
+    pub fn new_with_audit(
+        client: Arc<dyn EngineClient>,
+        engines: Vec<String>,
+        auth: AuthVerifier,
+        audit: AuditHandle,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 ctx: CommandCtx::new(client, engines),
                 auth,
                 deny_list: DenyList,
+                audit,
                 started_at: Utc::now(),
             }),
         }
@@ -70,6 +88,12 @@ impl AppState {
     #[must_use]
     pub fn deny_list(&self) -> DenyList {
         self.inner.deny_list
+    }
+
+    /// Audit pipeline handle for event emission and health gating.
+    #[must_use]
+    pub fn audit(&self) -> &AuditHandle {
+        &self.inner.audit
     }
 
     /// Instant the server process assembled its state.

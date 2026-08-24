@@ -5,7 +5,9 @@
 //!
 //! The server is strictly read-only unless the opt-in `actions` cargo
 //! feature is enabled at compile time. Every `/api/v1` route requires a
-//! Bearer token whose Argon2id hash is provisioned on first boot.
+//! Bearer token whose Argon2id hash is provisioned on first boot. A
+//! fail-closed audit gate rejects mutating verbs whenever the audit
+//! pipeline is not healthy.
 
 pub mod audit;
 pub mod auth;

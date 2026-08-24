@@ -7,6 +7,7 @@
 //! feature is enabled at compile time. Every `/api/v1` route requires a
 //! Bearer token whose Argon2id hash is provisioned on first boot.
 
+pub mod audit;
 pub mod auth;
 pub mod config;
 pub mod error;

@@ -4,6 +4,7 @@
 //! Engine-agnostic core domain for Lazypod: resource models and typed
 //! resource actions, usable from the TUI or any headless client.
 
+pub mod command;
 pub mod engine;
 pub mod event;
 pub mod models;

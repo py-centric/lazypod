@@ -35,8 +35,8 @@ pub trait EngineClient: Send + Sync {
     async fn create_pod(&self, engine: &str, name: &str, network: &str, share: &str) -> Result<()>;
     async fn search_images(&self, engines: &[String], term: &str) -> Result<Vec<SearchResult>>;
     async fn pull_image(&self, engine: &str, image: &str) -> Result<()>;
-    async fn get_container_logs(&self, engine: &str, id: &str) -> Result<Vec<String>>;
-    async fn get_pod_logs(&self, engine: &str, pod_id: &str) -> Result<Vec<String>>;
+    async fn get_container_logs(&self, engine: &str, id: &str, tail: usize) -> Result<Vec<String>>;
+    async fn get_pod_logs(&self, engine: &str, pod_id: &str, tail: usize) -> Result<Vec<String>>;
     async fn get_container_inspect(&self, engine: &str, id: &str) -> Result<String>;
     async fn configure_registries(&self, registries_csv: &str) -> Result<()>;
     async fn prune_images(&self, engines: &[String], all: bool) -> Result<String>;
@@ -549,9 +549,9 @@ impl EngineClient for LocalEngines {
         Ok(())
     }
 
-    async fn get_container_logs(&self, engine: &str, id: &str) -> Result<Vec<String>> {
+    async fn get_container_logs(&self, engine: &str, id: &str, tail: usize) -> Result<Vec<String>> {
         let mut cmd = Command::new(engine);
-        cmd.args(["logs", "--tail", "50", id]);
+        cmd.args(["logs", "--tail", &tail.to_string(), id]);
         let output = run_cmd_with_timeout(cmd, LOGS_SNAPSHOT, "container logs").await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -567,9 +567,9 @@ impl EngineClient for LocalEngines {
         Ok(logs)
     }
 
-    async fn get_pod_logs(&self, engine: &str, pod_id: &str) -> Result<Vec<String>> {
+    async fn get_pod_logs(&self, engine: &str, pod_id: &str, tail: usize) -> Result<Vec<String>> {
         let mut cmd = Command::new(engine);
-        cmd.args(["pod", "logs", "--tail", "50", pod_id]);
+        cmd.args(["pod", "logs", "--tail", &tail.to_string(), pod_id]);
         let output = run_cmd_with_timeout(cmd, LOGS_SNAPSHOT, "pod logs").await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);

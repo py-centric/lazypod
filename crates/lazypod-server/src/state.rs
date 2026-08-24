@@ -33,6 +33,9 @@ struct Inner {
     auth: AuthVerifier,
     deny_list: DenyList,
     audit: AuditHandle,
+    rate_limiter: Arc<crate::ratelimit::AuthRateLimiter>,
+    /// Caps concurrent Argon2id verifications (each costs ~64 MiB).
+    verify_permits: Arc<tokio::sync::Semaphore>,
     started_at: DateTime<Utc>,
 }
 
@@ -67,6 +70,8 @@ impl AppState {
                 auth,
                 deny_list: DenyList,
                 audit,
+                rate_limiter: Arc::new(crate::ratelimit::AuthRateLimiter::from_env()),
+                verify_permits: Arc::new(tokio::sync::Semaphore::new(8)),
                 started_at: Utc::now(),
             }),
         }
@@ -94,6 +99,29 @@ impl AppState {
     #[must_use]
     pub fn audit(&self) -> &AuditHandle {
         &self.inner.audit
+    }
+
+    /// Per-peer authentication failure tracker and lockout table.
+    #[must_use]
+    pub fn rate_limiter(&self) -> &Arc<crate::ratelimit::AuthRateLimiter> {
+        &self.inner.rate_limiter
+    }
+
+    /// Acquire one of the bounded Argon2id verification slots.
+    ///
+    /// # Panics
+    /// Panics if the semaphore is closed; it never is.
+    ///
+    /// # Errors
+    /// Never fails; the closure is re-exported for convenience of callers
+    /// that want `try_acquire` semantics instead.
+    pub async fn acquire_verify_permit(&self) -> tokio::sync::OwnedSemaphorePermit {
+        self.inner
+            .verify_permits
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("semaphore is never closed")
     }
 
     /// Instant the server process assembled its state.

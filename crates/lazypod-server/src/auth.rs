@@ -64,6 +64,7 @@ fn fill_from_os(dest: &mut [u8]) -> Result<()> {
 }
 
 /// Verifier backed exclusively by the persisted PHC hash string.
+#[derive(Clone)]
 pub struct AuthVerifier {
     phc_hash: String,
 }
@@ -95,6 +96,14 @@ impl AuthVerifier {
         let (verifier, token) = Self::initialize_at(token_file)?;
         announce_token(&token, &plaintext_sibling_path(token_file));
         Ok(verifier)
+    }
+
+    /// Construct a verifier around an externally supplied PHC string.
+    ///
+    /// Used by embedders and tests that manage provisioning themselves.
+    #[must_use]
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
     }
 
     /// Construct a verifier around an externally supplied PHC string.

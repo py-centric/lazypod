@@ -30,6 +30,9 @@ pub enum ApiError {
     /// Missing, malformed or rejected bearer credentials.
     #[error("{0}")]
     Unauthorized(String),
+    /// Peer is locked out after repeated authentication failures.
+    #[error("too many authentication failures; retry later")]
+    Locked,
     /// Engine interaction exceeded its time budget.
     #[error("upstream engine timed out: {0}")]
     UpstreamTimeout(String),
@@ -48,7 +51,7 @@ impl ApiError {
         match self {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            Self::Unauthorized(_) | Self::Locked => StatusCode::UNAUTHORIZED,
             Self::UpstreamTimeout(_) => StatusCode::GATEWAY_TIMEOUT,
             Self::Engine(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -62,6 +65,7 @@ impl ApiError {
             Self::NotFound(_) => "not_found",
             Self::BadRequest(_) => "bad_request",
             Self::Unauthorized(_) => "unauthorized",
+            Self::Locked => "locked",
             Self::UpstreamTimeout(_) => "upstream_timeout",
             Self::Engine(_) => "engine_error",
             Self::Internal(_) => "internal_error",
@@ -95,6 +99,9 @@ impl ApiError {
             Self::Unauthorized(msg) => {
                 tracing::debug!(error.code = code, message = %msg, "authentication failed");
             }
+            Self::Locked => {
+                tracing::warn!(error.code = code, "authentication locked out");
+            }
         }
     }
 
@@ -107,6 +114,8 @@ impl ApiError {
             | Self::Unauthorized(msg)
             | Self::UpstreamTimeout(msg)
             | Self::Engine(msg) => Cow::Borrowed(msg),
+            // Fixed copy: never reflect attacker-controlled detail.
+            Self::Locked => Cow::Borrowed("too many authentication failures; retry later"),
         }
     }
 }

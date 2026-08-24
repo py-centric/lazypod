@@ -32,11 +32,14 @@ capability-gated stop/start working end to end.
 - [~] Pairing flow (works over HTTP LAN; TLS/pinning pending)
 - [x] Dashboard, container list/detail, log viewer screens
 - [x] Action buttons gated on `/version.capabilities`
-- [ ] Wire navigation entry points (dashboard -> containers, logs route fix)
-- [ ] Thread `engine` param through client actions/logs/inspect calls
-- [ ] WebSocket `/api/v1/events` server implementation (ADR-0004)
-- [ ] Signed APK release workflow
-- [ ] Container-death notification path (ntfy/UnifiedPush candidate)
+- [x] Wire navigation entry points (dashboard -> containers, logs route fix)
+- [x] Thread `engine` param through client actions/logs/inspect calls
+- [ ] WebSocket `/api/v1/events` server implementation (ADR-0004) - client
+      repointed at REST polling + foreground alerts as the interim; stream
+      remains the accepted end-state
+- [x] Signed APK release workflow (`release-mobile.yml`, signing optional)
+- [~] Container-death notification path: foreground local alerts shipped;
+      background push relay (ntfy/UnifiedPush) still open
 
 ## M3 - Security Hardening
 
@@ -45,12 +48,13 @@ Exit criteria: beta blockers closed; controls documented = controls shipped.
 - [x] Engine filter allowlist (arbitrary-execution path closed)
 - [x] Peer-address attribution for audit records
 - [x] Credential-prose redaction gap closed
-- [ ] Auth rate limiting + lockout (emits LockoutApplied/Lifted events)
-- [ ] Mutation audit emission (ActionAttempted/Accepted/Rejected wiring)
-- [ ] Authenticated pairing verification (not public `/version`)
-- [ ] Release network-security-config (drop cleartext flag)
-- [ ] Token rotation subcommand + per-device tokens
-- [ ] Coverage gate >=90% on audit/redaction/ratelimit modules
+- [x] Auth rate limiting + lockout (emits LockoutApplied/Lifted events)
+- [x] Mutation audit emission (ActionAttempted/Accepted/Rejected wiring)
+- [x] Authenticated pairing verification (not public `/version`)
+- [x] Explicit network-security-config + http:// pairing warning
+- [x] Token rotation subcommand (per-device tokens still open)
+- [~] Coverage job added (advisory); >=90% gate on audit/redaction/
+      ratelimit modules pending threshold tuning
 - [ ] Beta drill: audit-outage simulation recorded in operations docs
 
 ## Risk register

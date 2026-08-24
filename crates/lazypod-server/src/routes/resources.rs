@@ -12,6 +12,7 @@ use lazypod_core::models::{Container, Image, Network, Pod, SearchResult, Volume}
 use lazypod_core::resource_action::ResourceKind;
 use serde::Serialize;
 
+use crate::audit::redact::{scrub_payload, DenyList};
 use crate::error::ApiError;
 use crate::state::AppState;
 
@@ -153,7 +154,9 @@ async fn container_logs(
     let reference = resource_ref(ResourceKind::Container, &id, &pairs)?;
     let tail = validators::parse_tail(super::support::param_value(&pairs, "tail"))?;
     let logs = run_engine(command::container_logs(state.ctx(), &reference, tail)).await?;
-    Ok(Json(LogsResponse { logs }))
+    Ok(Json(LogsResponse {
+        logs: scrub_logs(logs),
+    }))
 }
 
 async fn pod_logs(
@@ -165,7 +168,9 @@ async fn pod_logs(
     let reference = resource_ref(ResourceKind::Pod, &id, &pairs)?;
     let tail = validators::parse_tail(super::support::param_value(&pairs, "tail"))?;
     let logs = run_engine(command::pod_logs(state.ctx(), &reference, tail)).await?;
-    Ok(Json(LogsResponse { logs }))
+    Ok(Json(LogsResponse {
+        logs: scrub_logs(logs),
+    }))
 }
 
 async fn container_inspect(
@@ -176,7 +181,9 @@ async fn container_inspect(
     let pairs = query_pairs(raw_query)?;
     let reference = resource_ref(ResourceKind::Container, &id, &pairs)?;
     let output = run_engine(command::inspect(state.ctx(), &reference)).await?;
-    Ok(Json(InspectResponse { output }))
+    Ok(Json(InspectResponse {
+        output: scrub_inspect_output(&output),
+    }))
 }
 
 async fn image_history(
@@ -201,6 +208,33 @@ async fn search_images(
         .ok_or_else(|| ApiError::BadRequest("q query parameter is required".to_owned()))?;
     let results = run_engine(command::search_images(state.ctx(), term)).await?;
     Ok(Json(SearchResponse { results }))
+}
+
+// ─── Redaction helpers ──────────────────────────────────────────────────────
+
+/// Scrub every log line through the compiled deny list before the
+/// response is serialized.
+fn scrub_logs(logs: Vec<String>) -> Vec<String> {
+    let deny = DenyList::default_list();
+    logs.into_iter()
+        .map(|line| deny.scrub_string(&line).into_owned())
+        .collect()
+}
+
+/// Redact an inspect payload.
+///
+/// Engine inspect output is normally a JSON document: it is parsed,
+/// scrubbed structurally and re-serialized. Non-JSON output falls back to
+/// pattern-scanning the raw string.
+fn scrub_inspect_output(raw: &str) -> String {
+    let deny = DenyList::default_list();
+    match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(mut parsed) => {
+            scrub_payload(&mut parsed, deny);
+            parsed.to_string()
+        }
+        Err(_) => deny.scrub_string(raw).into_owned(),
+    }
 }
 
 fn page<T: support::HasEngine>(items: Vec<T>, params: &ListParams) -> Json<Paged<T>> {

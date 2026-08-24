@@ -9,6 +9,12 @@ vars:
     sh: command -v podman-compose >/dev/null 2>&1 && echo "podman-compose" || echo "docker compose"
   MODE: '{{.MODE | default "local"}}'
   LOG_LEVEL: '{{.LOG_LEVEL | default "info"}}'
+  PORT: '{{.PORT | default "8000"}}'
+  DEVICE: '{{.DEVICE | default "chrome"}}'
+  BUILD_TYPE: '{{.BUILD_TYPE | default "apk"}}'
+  SSH_HOST: '{{.SSH_HOST | default ""}}'
+  SSH_KEY: '{{.SSH_KEY | default ""}}'
+  SSH_PORT: '{{.SSH_PORT | default "22"}}'
 
 tasks:
   default:
@@ -31,6 +37,32 @@ tasks:
     desc: Run Lazypod locally
     cmds:
       - '{{.CARGO_BIN}} run'
+
+  dev:mobile:
+    desc: Run the Flutter client against the local server (DEVICE=android|chrome, PORT override)
+    cmds:
+      - |
+        cd apps/mobile && flutter run \
+          --dart-define=API_URL=http://127.0.1:{{.PORT}} \
+          -d {{.DEVICE}}
+
+  release:apk:
+    desc: Build the Flutter release artifact (BUILD_TYPE=apk|appbundle)
+    cmds:
+      - |
+        cd apps/mobile
+        case "{{.BUILD_TYPE}}" in
+          apk)
+            flutter build apk --release --split-per-abi
+            ;;
+          appbundle)
+            flutter build appbundle --release
+            ;;
+          *)
+            echo "Unsupported BUILD_TYPE '{{.BUILD_TYPE}}' (expected apk or appbundle)" >&2
+            exit 1
+            ;;
+        esac
 
   server:build:
     desc: Build the lazypod-server crate binary

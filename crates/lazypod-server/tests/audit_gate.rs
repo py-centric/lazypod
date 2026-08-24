@@ -257,7 +257,12 @@ async fn mutation_is_rejected_503_before_engine_during_audit_outage() {
 
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(retry_after.as_deref(), Some("5"), "Retry-After 5 required");
-    assert_eq!(body["error"], "audit_unavailable", "envelope: {body}");
+    // RFC 7807 envelope: machine code rides as the `code` extension member.
+    assert_eq!(body["code"], "audit_unavailable", "envelope: {body}");
+    assert_eq!(body["type"], "about:blank", "envelope: {body}");
+    assert_eq!(body["status"], 503, "envelope: {body}");
+    assert_eq!(body["title"], "Service Unavailable", "envelope: {body}");
+    assert!(body["detail"].is_string(), "envelope: {body}");
     assert!(
         body["request_id"].is_string(),
         "correlation id must be present: {body}"

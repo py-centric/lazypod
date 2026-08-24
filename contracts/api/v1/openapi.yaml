@@ -5,9 +5,12 @@ info:
   description: |
     REST contract consumed by the LazyPod mobile client (apps/mobile).
 
-    - All routes except /healthz and /version require Bearer authentication.
+    - All routes except /healthz, /health/liveness, /health/readiness and
+      /version require Bearer authentication.
     - Collection endpoints share the Paged envelope: items, total, offset, limit.
-    - Error responses use a stable envelope: error (code), message, request_id.
+    - Error responses are RFC 9457 problem+json documents: type, title,
+      status, detail, plus extension members code (stable machine code),
+      request_id (correlation id) and a deprecated message alias of detail.
     - Inspect output is pre-redacted server-side; no secret material is sent
       to clients.
     - Lifecycle action endpoints exist only when GET /version advertises the
@@ -209,7 +212,7 @@ paths:
             Either the resource does not exist or the server does not expose
             the actions capability at all.
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         default:
@@ -317,13 +320,13 @@ components:
     Unauthorized:
       description: Missing, malformed or expired bearer token.
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Error:
-      description: Unexpected server error carrying the standard envelope.
+      description: Unexpected server error carrying the standard problem envelope.
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
 
@@ -355,16 +358,36 @@ components:
 
     ErrorResponse:
       type: object
-      required: [error, message, request_id]
+      description: |
+        RFC 9457 problem details document (application/problem+json).
+        `code` is a stable machine-readable extension member clients branch
+        on; `message` is a deprecated alias of `detail` retained for legacy
+        clients and must not be consumed by new integrations.
+      required: [type, title, status, detail, code]
       properties:
-        error:
+        type:
           type: string
-          description: Stable machine-readable code (for example unauthorized).
-        message:
+          const: about:blank
+          description: Blank problem type; the HTTP status carries the semantics.
+        title:
           type: string
+          description: Short summary matching the status reason phrase.
+        status:
+          type: integer
+          description: HTTP status code echoed into the body.
+        detail:
+          type: string
+          description: Human-readable explanation of this occurrence.
+        code:
+          type: string
+          description: Stable machine-readable error class (extension member), for example unauthorized.
         request_id:
           type: string
-          description: Correlation id for server-side log lookup.
+          description: Correlation id for server-side log lookup (extension member).
+        message:
+          type: string
+          deprecated: true
+          description: Deprecated alias of detail for pre-RFC-9457 clients.
 
     Container:
       type: object

@@ -7,16 +7,18 @@
 //! layer: any mutating verb (POST, PUT, PATCH, DELETE) is rejected with
 //! `503 audit_unavailable` before reaching a handler whenever the audit
 //! pipeline cannot guarantee persistence. Read paths stay available so
-//! operators can diagnose the outage.
+//! operators can diagnose the outage. The rejection renders the standard
+//! RFC 7807 problem+json envelope with `audit_unavailable` as its `code`
+//! extension member.
 
 use axum::extract::{Request, State};
-use axum::http::{header, Method, StatusCode};
+use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde::Serialize;
 
 use crate::audit::sink::SinkHealth;
+use crate::error::ProblemDetails;
 use crate::state::AppState;
 
 /// HTTP verbs capable of mutating server-side container state.
@@ -29,13 +31,6 @@ const RETRY_AFTER_SECS: u32 = 5;
 #[must_use]
 pub fn is_mutating_method(method: &Method) -> bool {
     MUTATING_METHODS.contains(method)
-}
-
-/// Wire shape for the rejection envelope.
-#[derive(Debug, Serialize)]
-struct AuditUnavailableBody<'a> {
-    error: &'static str,
-    request_id: Option<&'a str>,
 }
 
 /// Reject mutations before handlers when the audit pipeline is degraded.
@@ -62,18 +57,24 @@ pub async fn enforce_audit_gate(
         "mutation rejected because the audit pipeline is not healthy"
     );
 
-    let request_id = crate::middleware::current_request_id();
-    let body = AuditUnavailableBody {
-        error: "audit_unavailable",
-        request_id: request_id.as_deref(),
-    };
+    let body = ProblemDetails::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "audit_unavailable",
+        "the audit pipeline cannot guarantee persistence; retry after the indicated delay",
+    )
+    .with_request_id(crate::middleware::current_request_id());
 
-    (
+    let mut response = (
         StatusCode::SERVICE_UNAVAILABLE,
         [(header::RETRY_AFTER, RETRY_AFTER_SECS.to_string().as_str())],
         Json(body),
     )
-        .into_response()
+        .into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(crate::error::PROBLEM_CONTENT_TYPE),
+    );
+    response
 }
 
 #[cfg(test)]

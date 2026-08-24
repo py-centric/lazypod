@@ -1,0 +1,12 @@
+.git/
+.github/
+docs/
+tests/
+target/
+apps/mobile/build/
+apps/mobile/.dart_tool/
+apps/mobile/android/.gradle/
+**/*.log
+.specify/
+.agents/
+.opencode/

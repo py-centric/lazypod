@@ -106,6 +106,17 @@ tasks:
     cmds:
       - 'cd docs && make html'
 
+  licenses:generate:
+    desc: Regenerate docs/generated/dependency-licenses.md from Cargo.lock (fallback when cargo-license is missing - cargo install cargo-license)
+    cmds:
+      - |
+        if ! cargo license --help >/dev/null 2>&1; then
+          echo "cargo-license not found; installing via: cargo install cargo-license" >&2
+          {{.CARGO_BIN}} install cargo-license
+        fi
+        mkdir -p docs/generated
+        python3 scripts/generate_licenses.py > docs/generated/dependency-licenses.md
+
   clean:
     desc: Clean build artifacts and caches
     cmds:

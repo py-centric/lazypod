@@ -45,7 +45,12 @@ const DEFAULT_KEY_PATTERNS: [&str; 9] = [
 ];
 
 /// Value shapes that leak credentials regardless of key name.
-const DEFAULT_VALUE_PATTERNS: [&str; 6] = [
+const DEFAULT_VALUE_PATTERNS: [&str; 8] = [
+    // Credential assignments inside free-form log lines:
+    // "password=hunter2", "deploy token abc123", "api_key: xyz".
+    r"(?i)\b(api[-_]?key|token|secret|passw(?:or)?d|authorization|credential)s?\s*[=:]\s*[^;,\s]+",
+    // Prose variants without a separator: "user password set to hunter2".
+    r"(?i)\b(api[-_]?key|token|secret|passw(?:or)?d|credential)s?\s+(?:is\s+|was\s+|set\s+to\s+)\S+",
     // JWT triples (header.payload.signature).
     r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
     // PEM private key banners.

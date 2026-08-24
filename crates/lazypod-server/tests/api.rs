@@ -166,10 +166,25 @@ async fn non_numeric_offset_is_bad_request() {
 }
 
 #[tokio::test]
-async fn engine_filter_drops_unmatched_resources() {
+async fn unknown_engine_filter_is_bad_request() {
+    // Security regression guard: unconfigured engine names must never reach
+    // the engine layer, where they would become Command argv[0].
     let router = common::fixed_engine_app();
 
     let (status, body) = get_authed(&router, "/api/v1/containers?engine=other-engine").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "bad_request");
+
+    let (status, _) = get_authed(&router, "/api/v1/containers?engine=%2Fbin%2Fsh").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn engine_filter_drops_unmatched_resources() {
+    let router = common::fixed_engine_app();
+
+    // A CONFIGURED engine without matching resources still yields 200/empty.
+    let (status, body) = get_authed(&router, "/api/v1/containers?engine=spare").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["total"], 0);
     assert_eq!(body["items"].as_array().expect("items").len(), 0);
@@ -180,7 +195,7 @@ async fn engine_filter_drops_unmatched_resources() {
     assert_eq!(body["items"][0]["engine"], "fixed");
 
     // Comma-separated multi-engine scopes include the attributed engine.
-    let (status, body) = get_authed(&router, "/api/v1/containers?engine=first,fixed").await;
+    let (status, body) = get_authed(&router, "/api/v1/containers?engine=spare,fixed").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["total"], 1);
 }

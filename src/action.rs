@@ -1,5 +1,5 @@
-use crate::podman::{Container, Image, Network, Pod, SearchResult, Volume};
 use crossterm::event::{KeyEvent, MouseEvent};
+use lazypod_core::{Container, Image, Network, Pod, SearchResult, Volume};
 
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::enum_variant_names)]

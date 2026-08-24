@@ -13,7 +13,7 @@ pub enum Tab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PendingAction {
     /// A typed resource action against a single selected resource.
-    Resource(crate::podman::ResourceAction),
+    Resource(lazypod_core::ResourceAction),
     /// Prune dangling images across all active engines.
     PruneDangling,
     /// Prune all unused images across all active engines.

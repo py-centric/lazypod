@@ -1,4 +1,4 @@
-use crate::podman::SearchResult;
+use lazypod_core::SearchResult;
 
 /// Form state for container creation popup.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

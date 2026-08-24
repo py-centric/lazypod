@@ -96,7 +96,7 @@ pub fn draw_details(f: &mut Frame, app: &mut App, area: Rect) {
                 .iter()
                 .chain(app.stopped.iter())
                 .filter(|c| c.pod_id.as_deref() == Some(&p.id))
-                .flat_map(super::super::podman::models::Container::get_port_strings)
+                .flat_map(lazypod_core::models::Container::get_port_strings)
                 .collect();
             let ports_str = if all_ports.is_empty() {
                 String::new()

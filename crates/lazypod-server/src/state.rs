@@ -3,6 +3,7 @@
 
 //! Shared application state handed to every handler and middleware.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -38,6 +39,8 @@ struct Inner {
     verify_permits: Arc<tokio::sync::Semaphore>,
     /// Replay guard keyed by the mutation `Idempotency-Key` header.
     idempotency: Arc<crate::idempotency::IdempotencyStore>,
+    /// Readiness flag: set once startup configuration finished resolving.
+    config_loaded: AtomicBool,
     started_at: DateTime<Utc>,
 }
 
@@ -75,6 +78,7 @@ impl AppState {
                 rate_limiter: Arc::new(crate::ratelimit::AuthRateLimiter::from_env()),
                 verify_permits: Arc::new(tokio::sync::Semaphore::new(8)),
                 idempotency: Arc::new(crate::idempotency::IdempotencyStore::new()),
+                config_loaded: AtomicBool::new(false),
                 started_at: Utc::now(),
             }),
         }
@@ -114,6 +118,21 @@ impl AppState {
     #[must_use]
     pub fn idempotency(&self) -> &Arc<crate::idempotency::IdempotencyStore> {
         &self.inner.idempotency
+    }
+
+    /// Mark the readiness probe's config dependency as satisfied.
+    ///
+    /// Called by the entry point right after [`crate::config::
+    /// ServerConfig::from_env`] resolves; defaults to `false` so a server
+    /// that never finished loading never reports ready.
+    pub fn mark_config_loaded(&self) {
+        self.inner.config_loaded.store(true, Ordering::Relaxed);
+    }
+
+    /// Readiness verdict for the configuration dependency.
+    #[must_use]
+    pub fn config_loaded(&self) -> bool {
+        self.inner.config_loaded.load(Ordering::Relaxed)
     }
 
     /// Acquire one of the bounded Argon2id verification slots.

@@ -15,6 +15,7 @@ use axum::middleware as axum_mw;
 use axum::routing::get;
 use axum::{Json, Router};
 
+use crate::audit::gate::enforce_audit_gate;
 use crate::error::ApiError;
 use crate::middleware::{propagate, require_bearer};
 use crate::state::AppState;
@@ -70,11 +71,19 @@ fn api_routes() -> Router<AppState> {
 /// Full application router.
 ///
 /// Layer order (outermost first): request-id propagation, HTTP tracing,
-/// then bearer auth scoped strictly to the `/api/v1` nest. Unmatched paths
-/// fall through to envelope-rendering 404s without touching the auth gate.
+/// then, scoped strictly to the `/api/v1` nest: bearer auth followed by
+/// the fail-closed audit gate (mutations only). Unmatched paths fall
+/// through to envelope-rendering 404s without touching the auth gate.
 pub fn build_router(state: AppState) -> Router {
+    // route_layer calls compose outermost-last: adding the gate first
+    // places it INSIDE auth so unauthenticated traffic never learns audit
+    // health from a 503.
     let api = api_routes()
         .fallback(api_fallback)
+        .route_layer(axum_mw::from_fn_with_state(
+            state.clone(),
+            enforce_audit_gate,
+        ))
         .route_layer(axum_mw::from_fn_with_state(state.clone(), require_bearer));
 
     Router::new()

@@ -15,3 +15,4 @@
 pub mod chain;
 pub mod sink;
 pub mod types;
+pub mod writer;

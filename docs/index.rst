@@ -15,6 +15,7 @@ This documentation provides an in-depth look at Lazypod's features, how to insta
    architecture
    security
    operations
+   process
    dependencies
 
 Contributing

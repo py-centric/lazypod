@@ -1,0 +1,50 @@
+# Pre-commit quality gates for Lazypod.
+#
+# One-time install per clone:   pre-commit install
+# Run every hook on demand:     pre-commit run --all-files
+#
+# Rust hooks deliberately run the full workspace scan instead of a
+# per-file fast path: cargo owns its own incremental cache, and partial
+# linting hides cross-crate violations that CI would catch anyway.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^docs/generated/
+      - id: end-of-file-fixer
+        exclude: ^docs/generated/
+      - id: check-yaml
+        exclude: ^(docs/_build/|lazydocker/)
+      - id: check-toml
+      - id: check-merge-conflict
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt-check
+        name: cargo fmt --all -- --check
+        entry: cargo fmt --all -- --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      - id: cargo-clippy-pedantic
+        name: cargo clippy (pedantic, deny warnings)
+        entry: cargo clippy --workspace --all-targets -- -D warnings -W clippy::pedantic
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      - id: em-dash-scan
+        name: forbid unicode em/en dashes (U+2014, U+2013)
+        entry: scripts/hooks/em-dash-scan.sh
+        language: system
+        types: [text]
+
+      - id: conventional-commit-subject
+        name: conventional commit subject (feat|fix|docs|refactor|test|chore)
+        entry: scripts/hooks/conventional-commit-subject.sh
+        language: system
+        stages: [commit-msg]
+        always_run: true

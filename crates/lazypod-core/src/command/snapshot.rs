@@ -1,0 +1,85 @@
+// Copyright (C) 2026 lazypod contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Full-inventory snapshot commands.
+
+use anyhow::Result;
+use chrono::Utc;
+
+use crate::models::{Container, Image, Network, Pod, Volume};
+
+use super::CommandCtx;
+
+/// Complete inventory snapshot across all engines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapshotData {
+    pub running: Vec<Container>,
+    pub stopped: Vec<Container>,
+    pub images: Vec<Image>,
+    pub volumes: Vec<Volume>,
+    pub networks: Vec<Network>,
+    pub pods: Vec<Pod>,
+    pub generated_at: chrono::DateTime<Utc>,
+}
+
+/// Fetch a full inventory snapshot.
+///
+/// Preserves per-query partial-failure semantics: a failed category yields
+/// an empty list plus one descriptive entry in `partial_errors` instead of
+/// failing the whole snapshot. The snapshot only fails outright when every
+/// category errored and nothing could be collected at all.
+///
+/// # Errors
+/// Reserved for catastrophic failures; individual query failures are
+/// reported through the returned error list instead.
+pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
+    let (containers_res, images_res, volumes_res, networks_res, pods_res) = tokio::join!(
+        ctx.client.get_containers(&ctx.engines),
+        ctx.client.get_images(&ctx.engines),
+        ctx.client.get_volumes(&ctx.engines),
+        ctx.client.get_networks(&ctx.engines),
+        ctx.client.get_pods(&ctx.engines)
+    );
+
+    let mut partial_errors = Vec::new();
+
+    let containers = flatten(containers_res, "Containers", &mut partial_errors);
+    let running = containers
+        .iter()
+        .filter(|x| x.is_running())
+        .cloned()
+        .collect();
+    let stopped = containers
+        .iter()
+        .filter(|x| !x.is_running())
+        .cloned()
+        .collect();
+
+    let images = flatten(images_res, "Images", &mut partial_errors);
+    let volumes = flatten(volumes_res, "Volumes", &mut partial_errors);
+    let networks = flatten(networks_res, "Networks", &mut partial_errors);
+    let pods = flatten(pods_res, "Pods", &mut partial_errors);
+
+    Ok((
+        SnapshotData {
+            running,
+            stopped,
+            images,
+            volumes,
+            networks,
+            pods,
+            generated_at: Utc::now(),
+        },
+        partial_errors,
+    ))
+}
+
+fn flatten<T>(result: Result<Vec<T>>, label: &str, partial_errors: &mut Vec<String>) -> Vec<T> {
+    match result {
+        Ok(value) => value,
+        Err(e) => {
+            partial_errors.push(format!("{label}: {e}"));
+            Vec::new()
+        }
+    }
+}

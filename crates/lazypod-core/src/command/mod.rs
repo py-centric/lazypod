@@ -7,14 +7,17 @@
 //! interaction, returning serializable data or errors. Frontends (the TUI
 //! dispatcher, future IPC servers) adapt these into their own event types.
 
+pub mod actions;
+pub mod logs;
+pub mod snapshot;
+
 use std::sync::Arc;
 
-use anyhow::{anyhow, Result};
-use chrono::Utc;
-
 use crate::engine::EngineClient;
-use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
-use crate::resource_action::{ResourceAction, ResourceKind, ResourceRef};
+
+pub use actions::{apply_action, image_history, inspect, search_images};
+pub use logs::{container_logs, pod_logs};
+pub use snapshot::{snapshot, SnapshotData};
 
 /// Shared context for headless core commands: the engine client plus the
 /// list of engines to operate on.
@@ -30,205 +33,17 @@ impl CommandCtx {
     }
 }
 
-/// Complete inventory snapshot across all engines.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SnapshotData {
-    pub running: Vec<Container>,
-    pub stopped: Vec<Container>,
-    pub images: Vec<Image>,
-    pub volumes: Vec<Volume>,
-    pub networks: Vec<Network>,
-    pub pods: Vec<Pod>,
-    pub generated_at: chrono::DateTime<Utc>,
-}
-
-/// Fetch a full inventory snapshot.
-///
-/// Preserves per-query partial-failure semantics: a failed category yields
-/// an empty list plus one descriptive entry in `partial_errors` instead of
-/// failing the whole snapshot. The snapshot only fails outright when every
-/// category errored and nothing could be collected at all.
-///
-/// # Errors
-/// Reserved for catastrophic failures; individual query failures are
-/// reported through the returned error list instead.
-pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
-    let (containers_res, images_res, volumes_res, networks_res, pods_res) = tokio::join!(
-        ctx.client.get_containers(&ctx.engines),
-        ctx.client.get_images(&ctx.engines),
-        ctx.client.get_volumes(&ctx.engines),
-        ctx.client.get_networks(&ctx.engines),
-        ctx.client.get_pods(&ctx.engines)
-    );
-
-    let mut partial_errors = Vec::new();
-
-    let containers = flatten(containers_res, "Containers", &mut partial_errors);
-    let running = containers
-        .iter()
-        .filter(|x| x.is_running())
-        .cloned()
-        .collect();
-    let stopped = containers
-        .iter()
-        .filter(|x| !x.is_running())
-        .cloned()
-        .collect();
-
-    let images = flatten(images_res, "Images", &mut partial_errors);
-    let volumes = flatten(volumes_res, "Volumes", &mut partial_errors);
-    let networks = flatten(networks_res, "Networks", &mut partial_errors);
-    let pods = flatten(pods_res, "Pods", &mut partial_errors);
-
-    Ok((
-        SnapshotData {
-            running,
-            stopped,
-            images,
-            volumes,
-            networks,
-            pods,
-            generated_at: Utc::now(),
-        },
-        partial_errors,
-    ))
-}
-
-fn flatten<T>(result: Result<Vec<T>>, label: &str, partial_errors: &mut Vec<String>) -> Vec<T> {
-    match result {
-        Ok(value) => value,
-        Err(e) => {
-            partial_errors.push(format!("{label}: {e}"));
-            Vec::new()
-        }
-    }
-}
-
-/// Fetch a bounded log snapshot for a container resource.
-///
-/// # Errors
-/// Fails if the reference is not container-kind or the engine call fails.
-pub async fn container_logs(
-    ctx: &CommandCtx,
-    reference: &ResourceRef,
-    tail: usize,
-) -> Result<Vec<String>> {
-    if reference.kind != ResourceKind::Container {
-        return Err(anyhow!(
-            "container_logs requires a container reference, got {}",
-            reference.kind.as_str()
-        ));
-    }
-    ctx.client
-        .get_container_logs(&reference.engine, &reference.id, tail)
-        .await
-}
-
-/// Fetch a bounded log snapshot for a pod resource.
-///
-/// # Errors
-/// Fails if the reference is not pod-kind or the engine call fails.
-pub async fn pod_logs(
-    ctx: &CommandCtx,
-    reference: &ResourceRef,
-    tail: usize,
-) -> Result<Vec<String>> {
-    if reference.kind != ResourceKind::Pod {
-        return Err(anyhow!(
-            "pod_logs requires a pod reference, got {}",
-            reference.kind.as_str()
-        ));
-    }
-    ctx.client
-        .get_pod_logs(&reference.engine, &reference.id, tail)
-        .await
-}
-
-/// Inspect the referenced resource and return pretty-printed JSON output.
-///
-/// # Errors
-/// Fails if the reference is not container-kind or the engine call fails.
-pub async fn inspect(ctx: &CommandCtx, reference: &ResourceRef) -> Result<String> {
-    if reference.kind != ResourceKind::Container {
-        return Err(anyhow!(
-            "inspect requires a container reference, got {}",
-            reference.kind.as_str()
-        ));
-    }
-    ctx.client
-        .get_container_inspect(&reference.engine, &reference.id)
-        .await
-}
-
-/// Fetch layer history for the referenced image.
-///
-/// # Errors
-/// Fails if the reference is not image-kind or the engine call fails.
-pub async fn image_history(ctx: &CommandCtx, reference: &ResourceRef) -> Result<Vec<String>> {
-    if reference.kind != ResourceKind::Image {
-        return Err(anyhow!(
-            "image_history requires an image reference, got {}",
-            reference.kind.as_str()
-        ));
-    }
-    ctx.client
-        .get_image_history(&reference.engine, &reference.id)
-        .await
-}
-
-/// Search remote registries for images matching `term`.
-///
-/// # Errors
-/// Fails when the engine search cannot be executed at all.
-pub async fn search_images(ctx: &CommandCtx, term: &str) -> Result<Vec<SearchResult>> {
-    ctx.client.search_images(&ctx.engines, term).await
-}
-
-/// Apply a typed action to the referenced resource.
-///
-/// Dispatches on [`ResourceRef::kind`] to the matching engine verb.
-///
-/// # Errors
-/// Fails when the engine rejects the mutation or cannot be reached.
-pub async fn apply_action(
-    ctx: &CommandCtx,
-    reference: &ResourceRef,
-    action: ResourceAction,
-) -> Result<()> {
-    match reference.kind {
-        ResourceKind::Container => {
-            ctx.client
-                .action_container(&reference.engine, &reference.id, action)
-                .await
-        }
-        ResourceKind::Image => {
-            ctx.client
-                .action_image(&reference.engine, &reference.id, action)
-                .await
-        }
-        ResourceKind::Volume => {
-            ctx.client
-                .action_volume(&reference.engine, &reference.id, action)
-                .await
-        }
-        ResourceKind::Network => {
-            ctx.client
-                .action_network(&reference.engine, &reference.id, action)
-                .await
-        }
-        ResourceKind::Pod => {
-            ctx.client
-                .action_pod(&reference.engine, &reference.id, action)
-                .await
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use anyhow::{anyhow, Result};
     use async_trait::async_trait;
-    use std::sync::Mutex;
+    use chrono::Utc;
+
+    use super::*;
+    use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
+    use crate::resource_action::{ResourceAction, ResourceKind, ResourceRef};
 
     /// Configurable fake engine: selected list queries fail to exercise
     /// partial-failure semantics; mutations are recorded for dispatch tests.

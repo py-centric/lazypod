@@ -1,0 +1,109 @@
+// Copyright (C) 2026 lazypod contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Read-only REST surface over lazypod-core headless commands.
+//!
+//! Router composition:
+//! - public: `/healthz`, `/version`
+//! - protected (`/api/v1`, bearer-gated): snapshot, paged collections,
+//!   logs, inspect, image history and registry search.
+//!
+//! Mutating action routes live in [`actions`] and mount only when the
+//! opt-in `actions` cargo feature is compiled in.
+
+use axum::middleware as axum_mw;
+use axum::routing::get;
+use axum::{Json, Router};
+
+use crate::error::ApiError;
+use crate::middleware::{propagate, require_bearer};
+use crate::state::AppState;
+
+#[cfg(feature = "actions")]
+pub mod actions;
+pub mod pagination;
+pub mod resources;
+pub mod support;
+pub mod validators;
+
+pub use resources::SnapshotResponse;
+
+#[derive(Debug, serde::Serialize)]
+struct Healthz {
+    status: &'static str,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct VersionPayload {
+    name: &'static str,
+    version: &'static str,
+    api_version: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capabilities: Option<Vec<&'static str>>,
+}
+
+/// Compile-time capability advertisement: `["actions"]` only when built
+/// with the opt-in `actions` feature.
+fn capabilities() -> Option<Vec<&'static str>> {
+    #[cfg(feature = "actions")]
+    {
+        Some(vec!["actions"])
+    }
+    #[cfg(not(feature = "actions"))]
+    {
+        None
+    }
+}
+
+/// Compose the API v1 route table, merging mutation routes only when the
+/// `actions` feature is compiled in.
+fn api_routes() -> Router<AppState> {
+    let base = resources::api_routes();
+
+    #[cfg(feature = "actions")]
+    let base = base.merge(actions::action_routes());
+
+    base
+}
+
+/// Full application router.
+///
+/// Layer order (outermost first): request-id propagation, HTTP tracing,
+/// then bearer auth scoped strictly to the `/api/v1` nest. Unmatched paths
+/// fall through to envelope-rendering 404s without touching the auth gate.
+#[must_use]
+pub fn build_router(state: AppState) -> Router {
+    let api = api_routes()
+        .fallback(api_fallback)
+        .route_layer(axum_mw::from_fn_with_state(state.clone(), require_bearer));
+
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/version", get(version))
+        .nest("/api/v1", api)
+        .fallback(root_fallback)
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .layer(axum_mw::from_fn(propagate))
+        .with_state(state)
+}
+
+async fn healthz() -> Json<Healthz> {
+    Json(Healthz { status: "alive" })
+}
+
+async fn version() -> Json<VersionPayload> {
+    Json(VersionPayload {
+        name: crate::SERVER_NAME,
+        version: env!("CARGO_PKG_VERSION"),
+        api_version: crate::API_VERSION,
+        capabilities: capabilities(),
+    })
+}
+
+async fn root_fallback() -> ApiError {
+    ApiError::NotFound("no such route".to_owned())
+}
+
+async fn api_fallback() -> ApiError {
+    ApiError::NotFound("no such API route".to_owned())
+}

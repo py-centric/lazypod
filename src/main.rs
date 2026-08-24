@@ -35,6 +35,8 @@ async fn main() -> Result<()> {
     // leaves a blank terminal window that garbles the first rendered frame.
     let mut app = App::new();
 
+    install_panic_hook();
+
     enable_raw_mode()?;
     stdout().execute(EnterAlternateScreen)?;
     stdout().execute(EnableMouseCapture)?;
@@ -62,6 +64,17 @@ async fn main() -> Result<()> {
 /// cells, leaving garbage across the UI. Logs therefore go to
 /// `LAZYPOD_LOG_FILE` when set; otherwise to stderr only if it has been
 /// redirected away from the terminal; otherwise to a temp file.
+/// Restore the terminal if a panic escapes the run loop: without this a
+/// crash leaves raw mode enabled and the alternate screen stuck.
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = disable_raw_mode();
+        let _ = stdout().execute(LeaveAlternateScreen);
+        default_hook(info);
+    }));
+}
+
 fn init_tracing() {
     use crossterm::tty::IsTty;
 

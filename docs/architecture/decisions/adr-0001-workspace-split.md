@@ -39,6 +39,27 @@ talks only to the server API over HTTP/WS and never links core. Release channels
 | Fork duplicated logic into separate repositories | Immediate drift of the EngineClient seam and serde normalizers; atomic cross-cutting changes become cross-repo PRs. |
 | Extract only types into a shared lib, keep logic duplicated | Normalization rules (Docker vs Podman dialects) would diverge between TUI and server, reintroducing the exact bug class the serde models exist to kill. |
 
+## Operational & Observability Footprint
+
+No runtime surface of its own: the split is compile-time only, so binaries,
+ports, and metric endpoints are unchanged. The operational gain is independent
+builds and releases per channel (`tui-v*`, `server-v*`) at the cost of a wider
+CI matrix. Observability behavior (tracing to journald, audit JSONL) travels
+with its owning crates, not with the workspace layout.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: none (pure restructuring); the generated inventory
+(`docs/generated/dependency-licenses.md`) carries over unchanged and remains
+entirely permissive (MIT / Apache-2.0 / BSD-3-Clause). Project license stays
+AGPL-3.0-only OR LicenseRef-Commercial.
+
+## Migration Strategy
+
+Expand-Contract N/A: no persisted state or wire contract changed. The split was
+a mechanical module move (path/import rewrites) completed atomically at the
+workspace cutover and verified by the existing test suite.
+
 ## Related
 
 - [adr-0002-purpose-built-axum-bridge.md](adr-0002-purpose-built-axum-bridge.md)

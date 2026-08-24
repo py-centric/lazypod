@@ -36,6 +36,24 @@ state. Clients must treat Resync as authoritative reconciliation and re-render.
 | SSE (text/event-stream) | Unidirectional: no client-initiated Resync request or subscribe control frames; per-event-class streams multiply connections against the HTTP/1.1 six-per-host cap. |
 | MQTT via a broker (mosquitto or similar) | Adds always-on broker infrastructure and a second authentication system to a single-node internal tool; QoS machinery exceeds what one in-process tokio broadcast provides. |
 
+## Operational & Observability Footprint
+
+One stateful stream per client: memory is bounded by construction (drop-oldest
+broadcast), but stateful connections resist naive horizontal scaling and
+reinforce the single-node posture. Idle-timeout and ping tuning are operational
+knobs; gap healing depends on clients honoring Resync frames, so resync volume
+under burst loss is the watch item in journald ops logs.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: none beyond axum's built-in WebSocket upgrade (axum,
+MIT). OSI status: unchanged, permissive.
+
+## Migration Strategy
+
+Expand-Contract N/A: new transport replacing polling designs that never
+shipped. Frame types evolve additively under the ADR-0003 contract rules.
+
 ## Related
 
 - [adr-0002-purpose-built-axum-bridge.md](adr-0002-purpose-built-axum-bridge.md)

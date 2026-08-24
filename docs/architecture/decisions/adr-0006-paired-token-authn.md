@@ -39,6 +39,28 @@ but the application never assumes their presence.
 | OIDC/OAuth2 through an external IdP | Adds an external dependency and network hop to a self-contained host tool; no IdP is guaranteed present; token introspection adds per-request latency or yet another cache to invalidate. |
 | HTTP Basic with a shared password | No per-device identity and no targeted revocation (revoke means rotate the global secret); credentials are resent on every request; encourages one password shared across every enrolled device. |
 
+## Operational & Observability Footprint
+
+Argon2id (m=64MiB, t=3, p=4) makes enrollment KDF-bound; concurrent
+verifications are bounded by a semaphore (default 8 permits) so bursts cannot
+use the memory-hard hash as an amplifier. Auth outcomes emit
+`lazypod_auth_failures_total{reason}` on the loopback listener and mirror
+`LockoutApplied` / `LockoutLifted` transitions into the audit ledger.
+Revocation must purge session-cache entries or revoked tokens linger until
+expiry.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: argon2 0.5 (Apache-2.0 OR MIT), subtle 2.6
+(BSD-3-Clause) for constant-time comparison, plus base64, uuid, and rand
+(Apache-2.0 OR MIT) for token plumbing. OSI status: permissive.
+
+## Migration Strategy
+
+Expand-Contract N/A: no prior authentication scheme existed to migrate from;
+devices bootstrap through enrollment, and revocation plus re-enrollment is the
+standing rotation path.
+
 ## Related
 
 - [adr-0005-read-only-default-posture.md](adr-0005-read-only-default-posture.md)

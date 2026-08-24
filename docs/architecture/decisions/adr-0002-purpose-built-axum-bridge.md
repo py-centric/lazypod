@@ -37,6 +37,27 @@ Authentication middleware (ADR-0006) attaches at this layer.
 | gRPC service (tonic) | Flutter/grpc-web friction; heavier toolchain than the committed OpenAPI path; loses curl-level debuggability for an internal ops tool; streaming duplicates what one WebSocket already provides. |
 | Mobile shells out to podman CLI like the TUI does | Impossible by platform constraint: the Android sandbox cannot spawn host podman processes. |
 
+## Operational & Observability Footprint
+
+Adds a second long-running artifact: a hardened systemd unit with journald ops
+logs fed by tower-http TraceLayer spans, plus the loopback-only Prometheus
+listener on 127.0.0.1:9108 scraped by the pre-existing external instance. The
+single choke point concentrates auth failures, audit fail-closed hooks, and
+engine-latency telemetry; `deploy/prometheus/alerts.yml` keys off metrics
+emitted here.
+
+## Licensing & Supply Chain Audit
+
+Dependencies introduced: axum 0.8 (MIT), tower 0.5 and tower-http 0.7 (MIT) on
+top of the tokio stack (MIT). OSI status: permissive throughout; no copyleft
+entered the server crate, while the project itself remains AGPL-3.0-only OR
+LicenseRef-Commercial.
+
+## Migration Strategy
+
+Expand-Contract N/A: greenfield service that replaced no prior persistence or
+wire contract; no client consumed the bridge before it existed.
+
 ## Related
 
 - [adr-0003-openapi-rest-contract.md](adr-0003-openapi-rest-contract.md)

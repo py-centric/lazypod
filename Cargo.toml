@@ -1,3 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/lazypod-core"]
+
 [package]
 name = "lazypod"
 version = "0.1.0"
@@ -11,6 +15,7 @@ keywords = ["tui", "docker", "podman", "containers", "terminal"]
 categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
+lazypod-core = { path = "crates/lazypod-core" }
 ratatui = "0.26"
 crossterm = "0.27"
 tokio = { version = "1.36", features = ["full"] }

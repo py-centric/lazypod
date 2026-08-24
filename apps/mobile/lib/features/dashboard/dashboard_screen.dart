@@ -6,6 +6,7 @@ import '../../core/models/models.dart';
 import '../../core/providers/providers.dart';
 import '../../l10n/l10n.dart';
 import '../../core/utils/format.dart';
+import '../widgets/connection_banner.dart';
 
 /// Dashboard: server identity from GET /version plus live counts from
 /// GET /api/v1/snapshot, with pull-to-refresh.
@@ -55,34 +56,51 @@ class DashboardScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(serverVersionProvider);
-          ref.invalidate(snapshotProvider);
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            _QuickNav(onContainersTap: () => context.go('/containers')),
-            const SizedBox(height: 12),
-            versionAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorCard(message: l10n.errorGeneric, detail: '$error'),
-              data: (version) => _ServerCard(version: version),
-            ),
-            const SizedBox(height: 16),
-            snapshotAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorCard(
-                message: l10n.dashboardSnapshotUnavailable,
-                detail: '$error',
-                onRetry: () => ref.invalidate(snapshotProvider),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ConnectionBanner(),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(serverVersionProvider);
+                ref.invalidate(snapshotProvider);
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _QuickNav(onContainersTap: () => context.go('/containers')),
+                  const SizedBox(height: 12),
+                  versionAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (error, _) => _ErrorCard(
+                      message: l10n.errorGeneric,
+                      detail: '$error',
+                      onRetry: () => ref.invalidate(serverVersionProvider),
+                    ),
+                    data: (version) => _ServerCard(version: version),
+                  ),
+                  const SizedBox(height: 16),
+                  snapshotAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (error, _) => _ErrorCard(
+                      message: l10n.dashboardSnapshotUnavailable,
+                      detail: '$error',
+                      onRetry: () => ref.invalidate(snapshotProvider),
+                    ),
+                    data: (view) => _SnapshotGrid(
+                      snapshot: view.snapshot,
+                      isStale: view.isStale,
+                    ),
+                  ),
+                ],
               ),
-              data: (snapshot) => _SnapshotGrid(snapshot: snapshot),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -146,9 +164,10 @@ class _ServerCard extends ConsumerWidget {
 }
 
 class _SnapshotGrid extends StatelessWidget {
-  const _SnapshotGrid({required this.snapshot});
+  const _SnapshotGrid({required this.snapshot, this.isStale = false});
 
   final Snapshot snapshot;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +175,20 @@ class _SnapshotGrid extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Stale-data marker: rows survive offline refresh failures.
+        if (isStale) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Chip(
+              avatar: Icon(Icons.history,
+                  size: 18, color: Theme.of(context).colorScheme.outline),
+              label: Text(l10n.staleDataChip(
+                formatDateTime(snapshot.generatedAt),
+              )),
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
         LayoutBuilder(builder: (context, constraints) {
           final columns = constraints.maxWidth > 600 ? 3 : 2;
           return GridView.count(

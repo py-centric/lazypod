@@ -9,15 +9,17 @@ enum ContainerFilter { all, running, stopped }
 
 /// Accumulated pagination state for the containers list.
 class ContainersPageState {
-  const ContainersPageState({
+  ContainersPageState({
     required this.items,
     required this.total,
     required this.offset,
     required this.hasMore,
     required this.filter,
+    DateTime? updatedAt,
+    this.isStale = false,
     this.isLoadingMore = false,
     this.loadMoreError,
-  });
+  }) : updatedAt = updatedAt ?? DateTime.now();
 
   final List<ContainerInfo> items;
   final int total;
@@ -30,6 +32,14 @@ class ContainersPageState {
   /// no state query parameter yet, so filtering happens locally.
   /// TODO(api): push down a state filter once the contract grows one.
   final ContainerFilter filter;
+
+  /// True when the rows came from the offline cache after a failed
+  /// first-page fetch; rendered with a stale timestamp chip.
+  final bool isStale;
+
+  /// Wall-clock time of the last successful server fetch; drives the
+  /// stale timestamp chip.
+  final DateTime updatedAt;
   final bool isLoadingMore;
 
   /// Non-fatal failure of the last loadMore attempt; previously loaded rows
@@ -55,6 +65,8 @@ class ContainersPageState {
     int? offset,
     bool? hasMore,
     ContainerFilter? filter,
+    DateTime? updatedAt,
+    bool? isStale,
     bool? isLoadingMore,
     Object? Function()? loadMoreError,
   }) {
@@ -64,12 +76,24 @@ class ContainersPageState {
       offset: offset ?? this.offset,
       hasMore: hasMore ?? this.hasMore,
       filter: filter ?? this.filter,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isStale: isStale ?? this.isStale,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       loadMoreError:
           loadMoreError != null ? loadMoreError() : this.loadMoreError,
     );
   }
 }
+
+/// Last successfully loaded page state, kept alive across provider
+/// rebuilds so a failed first fetch degrades to cached rows instead of
+/// an error view wiping the list.
+class ContainersPageCache {
+  ContainersPageState? latest;
+}
+
+@Riverpod(keepAlive: true)
+ContainersPageCache containersPageCache(Ref ref) => ContainersPageCache();
 
 @Riverpod(keepAlive: true)
 class ContainersPager extends _$ContainersPager {
@@ -82,15 +106,29 @@ class ContainersPager extends _$ContainersPager {
 
   Future<ContainersPageState> _fetchFirstPage() async {
     final api = ref.watch(apiClientProvider);
-    final page = await api.containersPage(offset: 0, limit: _pageSize);
-    return ContainersPageState(
-      items: page.items.toList(),
-      total: page.total,
-      offset: page.items.length,
-      hasMore: page.items.length < page.total,
-      filter: _filter,
-      isLoadingMore: false,
-    );
+    final cache = ref.read(containersPageCacheProvider);
+    try {
+      final page = await api.containersPage(offset: 0, limit: _pageSize);
+      final fresh = ContainersPageState(
+        items: page.items.toList(),
+        total: page.total,
+        offset: page.items.length,
+        hasMore: page.items.length < page.total,
+        filter: _filter,
+        isStale: false,
+        isLoadingMore: false,
+      );
+      cache.latest = fresh;
+      return fresh;
+    } catch (error, stackTrace) {
+      // Offline resilience: keep previously loaded rows visible and flag
+      // them stale instead of replacing the grid with an error card.
+      final cached = cache.latest;
+      if (cached != null) {
+        return cached.copyWith(isStale: true, loadMoreError: () => null);
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
   }
 
   /// Pull-to-refresh: resets to the first page while keeping the filter.
@@ -98,13 +136,14 @@ class ContainersPager extends _$ContainersPager {
     try {
       state = AsyncValue.data(await _fetchFirstPage());
     } catch (error, stackTrace) {
-      // Surface as reload failure but keep prior data when present.
+      // Surface as reload failure but keep prior data when present,
+      // marking it stale so the UI can show the timestamp chip.
       final previous = state.value;
       if (previous == null) {
         state = AsyncValue.error(error, stackTrace);
       } else {
         state = AsyncValue.data(
-          previous.copyWith(loadMoreError: () => error),
+          previous.copyWith(loadMoreError: () => error, isStale: true),
         );
       }
     }

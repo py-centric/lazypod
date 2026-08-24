@@ -61,6 +61,15 @@
   },
   "dashboardPartialErrorsTitle": "The server reported partial errors:",
   "dashboardSnapshotUnavailable": "Snapshot is unavailable right now.",
+  "offlineBanner": "Offline: showing cached data",
+  "staleDataChip": "Cached (updated {time})",
+  "@staleDataChip": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "containersTitle": "Containers",
   "filterAll": "All",
   "filterRunning": "Running",

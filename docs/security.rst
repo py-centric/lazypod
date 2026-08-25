@@ -52,6 +52,7 @@ Every security-relevant event is appended to a **hash-chained JSONL** file under
 .. code-block:: json
 
     {
+      "v": 1,
       "seq": 1042,
       "ts": "2026-08-24T09:14:07.331Z",
       "request_id": "9f2c8a4e",
@@ -179,3 +180,14 @@ Shipping the audit trail off-host is a deferred decision. Candidate mechanisms u
 - **Remote syslog**: relay audit events through rsyslog/journald's native forwarding.
 
 **Revisit trigger**: a multi-server fleet. Until Lazypod deployments routinely span more than one server, single-host retention (logrotate plus local chain verification) is deemed sufficient, and adding a shipping dependency would be premature complexity.
+
+Audit Log Personal Data Governance
+
+The audit ledger records ``src_ip`` and ``actor`` per event. IP addresses are
+personal information under POPIA and GDPR; processing rests on legitimate
+interest (security incident response) with purpose limitation to operating
+and auditing the deployment. Retention follows the operations policy (90
+days rotated, then deleted); entries are never shared off-host while the
+off-host shipping decision remains deferred. Operators should treat ledger
+files as confidential (mode 0640) and honour deletion requests by rotating
+or truncating affected segments where lawful.

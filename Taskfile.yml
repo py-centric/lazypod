@@ -70,23 +70,36 @@ tasks:
         PUB_FLAG="--publish 127.0.0.1:{{.PROM_PORT}}:9090"
         if [ "$ENGINE" = "podman" ]; then
           PUB_FLAG=""
-          if podman pod exists {{.INFRA_POD_NAME}} >/dev/null 2>&1; then
-            echo "Pod {{.INFRA_POD_NAME}} already exists; reusing."
-          else
-            podman pod create --name {{.INFRA_POD_NAME}} --publish 127.0.0.1:{{.PROM_PORT}}:9090
-          fi
           POD_FLAG="--pod {{.INFRA_POD_NAME}}"
         else
           echo "podman not detected; running standalone $ENGINE container (pod topology skipped)."
         fi
         if [ -n "$($ENGINE ps -aq --filter name=^{{.INFRA_PROM_CONTAINER}}$)" ]; then
           echo "Container {{.INFRA_PROM_CONTAINER}} already present; leaving it running."
-        else
-          $ENGINE run -d --name {{.INFRA_PROM_CONTAINER}} $POD_FLAG $PUB_FLAG \
-            --volume "$PWD/.tmp/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z" \
-            {{.PROMETHEUS_IMAGE}} \
-            --config.file=/etc/prometheus/prometheus.yml
+          exit 0
         fi
+        # Pre-flight: refuse to bind-stomp on an occupied loopback port.
+        # Failing here (before any pod or container creation) avoids leaving
+        # orphaned resources; only a refused connection (rc=7) proves free.
+        if command -v curl >/dev/null 2>&1; then
+          CURL_RC=0
+          curl -s --max-time 2 -o /dev/null "http://127.0.0.1:{{.PROM_PORT}}" || CURL_RC=$?
+          if [ "$CURL_RC" -ne 7 ]; then
+            echo "ERROR: host loopback port {{.PROM_PORT}} appears occupied (probe rc=$CURL_RC); rerun with PROM_PORT=<free-port> or free the port." >&2
+            exit 1
+          fi
+        fi
+        if [ "$ENGINE" = "podman" ]; then
+          if podman pod exists {{.INFRA_POD_NAME}} >/dev/null 2>&1; then
+            echo "Pod {{.INFRA_POD_NAME}} already exists; reusing (existing publish mapping kept)."
+          else
+            podman pod create --name {{.INFRA_POD_NAME}} --publish 127.0.0.1:{{.PROM_PORT}}:9090
+          fi
+        fi
+        $ENGINE run -d --name {{.INFRA_PROM_CONTAINER}} $POD_FLAG $PUB_FLAG \
+          --volume "$PWD/.tmp/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z" \
+          {{.PROMETHEUS_IMAGE}} \
+          --config.file=/etc/prometheus/prometheus.yml
         curl -fsS --max-time 3 "http://127.0.0.1:{{.PROM_PORT}}/-/ready" >/dev/null 2>&1 \
           && echo "Prometheus ready on http://127.0.0.1:{{.PROM_PORT}}" \
           || echo "WARNING: Prometheus readiness probe did not answer yet; inspect logs via: $ENGINE logs {{.INFRA_PROM_CONTAINER}}"

@@ -71,10 +71,11 @@ fn api_routes() -> Router<AppState> {
 
 /// Full application router.
 ///
-/// Layer order (outermost first): request-id propagation, HTTP tracing,
-/// then, scoped strictly to the `/api/v1` nest: bearer auth followed by
-/// the fail-closed audit gate (mutations only). Unmatched paths fall
-/// through to envelope-rendering 404s without touching the auth gate.
+/// Layer order (outermost first): request-id propagation, request-duration
+/// histogram, HTTP tracing, then, scoped strictly to the `/api/v1` nest:
+/// bearer auth followed by the fail-closed audit gate (mutations only).
+/// Unmatched paths fall through to envelope-rendering 404s without
+/// touching the auth gate.
 pub fn build_router(state: AppState) -> Router {
     // route_layer calls compose outermost-last: adding the gate first
     // places it INSIDE auth so unauthenticated traffic never learns audit
@@ -95,6 +96,10 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/api/v1", api)
         .fallback(root_fallback)
         .layer(tower_http::trace::TraceLayer::new_for_http())
+        // Latency histogram sits directly inside request-id propagation:
+        // measurements cover auth, tracing and handler work for every
+        // route (see metrics.rs; SLO p95 < 200 ms / p99 < 500 ms).
+        .layer(axum_mw::from_fn(crate::metrics::track_request_duration))
         .layer(axum_mw::from_fn(propagate))
         .with_state(state)
 }

@@ -11,6 +11,9 @@ use super::CommandCtx;
 
 /// Fetch a bounded log snapshot for a container resource.
 ///
+/// The engine call is wrapped in bounded transient retry (see
+/// [`super::retry`]); reference validation never retries.
+///
 /// # Errors
 /// Fails if the reference is not container-kind or the engine call fails.
 pub async fn container_logs(
@@ -24,12 +27,17 @@ pub async fn container_logs(
             reference.kind.as_str()
         ));
     }
-    ctx.client
-        .get_container_logs(&reference.engine, &reference.id, tail)
-        .await
+    super::retry::retry_with_backoff(|| {
+        ctx.client
+            .get_container_logs(&reference.engine, &reference.id, tail)
+    })
+    .await
 }
 
 /// Fetch a bounded log snapshot for a pod resource.
+///
+/// The engine call is wrapped in bounded transient retry (see
+/// [`super::retry`]); reference validation never retries.
 ///
 /// # Errors
 /// Fails if the reference is not pod-kind or the engine call fails.
@@ -44,7 +52,9 @@ pub async fn pod_logs(
             reference.kind.as_str()
         ));
     }
-    ctx.client
-        .get_pod_logs(&reference.engine, &reference.id, tail)
-        .await
+    super::retry::retry_with_backoff(|| {
+        ctx.client
+            .get_pod_logs(&reference.engine, &reference.id, tail)
+    })
+    .await
 }

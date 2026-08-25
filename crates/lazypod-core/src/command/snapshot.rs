@@ -24,21 +24,24 @@ pub struct SnapshotData {
 
 /// Fetch a full inventory snapshot.
 ///
-/// Preserves per-query partial-failure semantics: a failed category yields
-/// an empty list plus one descriptive entry in `partial_errors` instead of
-/// failing the whole snapshot. The snapshot only fails outright when every
-/// category errored and nothing could be collected at all.
+/// Each category query is wrapped in bounded transient retry (see
+/// [`super::retry`]): IO-level engine failures get up to three attempts
+/// with full-jitter backoff before degrading. Partial-failure semantics
+/// are preserved: a category that still fails yields an empty list plus
+/// one descriptive entry in `partial_errors` instead of failing the whole
+/// snapshot. The snapshot only fails outright when every category errored
+/// and nothing could be collected at all.
 ///
 /// # Errors
 /// Reserved for catastrophic failures; individual query failures are
 /// reported through the returned error list instead.
 pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
     let (containers_res, images_res, volumes_res, networks_res, pods_res) = tokio::join!(
-        ctx.client.get_containers(&ctx.engines),
-        ctx.client.get_images(&ctx.engines),
-        ctx.client.get_volumes(&ctx.engines),
-        ctx.client.get_networks(&ctx.engines),
-        ctx.client.get_pods(&ctx.engines)
+        super::retry::retry_with_backoff(|| ctx.client.get_containers(&ctx.engines)),
+        super::retry::retry_with_backoff(|| ctx.client.get_images(&ctx.engines)),
+        super::retry::retry_with_backoff(|| ctx.client.get_volumes(&ctx.engines)),
+        super::retry::retry_with_backoff(|| ctx.client.get_networks(&ctx.engines)),
+        super::retry::retry_with_backoff(|| ctx.client.get_pods(&ctx.engines)),
     );
 
     let mut partial_errors = Vec::new();

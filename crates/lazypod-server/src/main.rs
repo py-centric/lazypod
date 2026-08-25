@@ -13,8 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use axum::Router;
 use clap::{Parser, Subcommand};
 use lazypod_core::engine::{EngineClient, LocalEngines};
+use tokio_rustls::TlsAcceptor;
 
 use lazypod_server::audit::chain;
 use lazypod_server::audit::config::AuditConfig;
@@ -130,15 +132,9 @@ fn run_audit_verify(file: &std::path::Path, json: bool) -> Result<()> {
     }
 }
 
-async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Result<()> {
-    let cli_overrides = ConfigOverrides {
-        listen_addr: listen,
-        token_file,
-    };
-
-    let config = ServerConfig::from_env(cli_overrides);
-    initialize_tracing();
-
+/// Open the JSONL ledger, wrap it in the fail-safe sink, run the startup
+/// self-test, and return the spawned writer handle.
+async fn bootstrap_audit() -> Result<lazypod_server::audit::writer::AuditHandle> {
     // Audit pipeline: harden paths, open the ledger, wrap in FailSafe.
     let audit_cfg = AuditConfig::from_env();
     audit_cfg
@@ -158,7 +154,7 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
         audit_cfg.dir.join("fallback.jsonl"),
         JsonlPolicy::testing(),
     )?);
-    let audit_handle = lazypod_server::audit::writer::AuditHandle::spawn(failsafe.clone());
+    let handle = lazypod_server::audit::writer::AuditHandle::spawn(failsafe);
 
     // Startup self-test: one record must round-trip and verify.
     let selftest = AuditRecord::system_event(
@@ -168,15 +164,28 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
             detail: Some("startup".to_owned()),
         },
     );
-    audit_handle
+    handle
         .emit_mandatory(selftest)
         .await
         .context("audit startup self-test write failed")?;
-    audit_handle.flush().await;
+    handle.flush().await;
     if audit_cfg.explicitly_configured {
-        let tail = audit_handle.tail_hash().unwrap_or_default();
+        let tail = handle.tail_hash().unwrap_or_default();
         tracing::info!(tail_hash = %tail, "audit ledger self-test complete");
     }
+    Ok(handle)
+}
+
+async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Result<()> {
+    let cli_overrides = ConfigOverrides {
+        listen_addr: listen,
+        token_file,
+    };
+
+    let config = ServerConfig::from_env(cli_overrides);
+    initialize_tracing();
+
+    let audit_handle = bootstrap_audit().await?;
 
     let auth = AuthVerifier::load_or_initialize(&config.token_file)
         .context("provisioning the API token credential")?;
@@ -197,11 +206,32 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
 
     let app = build_router(state.clone());
 
+    // Optional in-process TLS termination: opt-in via LAZYPOD_TLS_CERT +
+    // LAZYPOD_TLS_KEY (see ADR-0010). Half-configured env fails startup;
+    // unset means the plain loopback HTTP default is unchanged.
+    let tls_acceptor =
+        match lazypod_server::tls::TlsConfig::from_env().context("resolving TLS configuration")? {
+            Some(tls) => {
+                let acceptor = tls
+                    .build_acceptor()
+                    .context("loading TLS certificate and key")?;
+                tracing::info!(
+                    cert = %tls.cert_path().display(),
+                    key = %tls.key_path().display(),
+                    "TLS termination enabled on the API listener"
+                );
+                Some(acceptor)
+            }
+            None => None,
+        };
+
     let listener = tokio::net::TcpListener::bind(&config.listen_addr)
         .await
         .with_context(|| format!("binding {}", config.listen_addr))?;
 
-    // Metrics on a separate unauthenticated LOOPBACK listener.
+    // Metrics on a separate unauthenticated LOOPBACK listener. This
+    // listener stays plain HTTP regardless of TLS opt-in: it must never be
+    // exposed beyond loopback (see ADR-0010).
     let metrics_addr = lazypod_server::metrics::metrics_addr();
     let metrics_listener = tokio::net::TcpListener::bind(&metrics_addr)
         .await
@@ -213,6 +243,7 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
         metrics = %metrics_addr,
         engines = ?config.engines,
         actions_enabled = cfg!(feature = "actions"),
+        tls = tls_acceptor.is_some(),
         "lazypod-server listening"
     );
 
@@ -226,13 +257,19 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
         },
     ));
 
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_signal())
-    .await
-    .context("server accept loop")?;
+    if let Some(acceptor) = tls_acceptor {
+        serve_https(listener, app, acceptor)
+            .await
+            .context("TLS server accept loop")?;
+    } else {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .context("server accept loop")?;
+    }
 
     let final_hash = state.audit().tail_hash().unwrap_or_default();
     state.audit().emit_best_effort(AuditRecord::system_event(
@@ -244,6 +281,73 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
     ));
     state.audit().flush().await;
     tracing::info!("graceful shutdown complete");
+    Ok(())
+}
+
+/// Accept loop for the opt-in TLS listener: each TCP stream is upgraded to
+/// TLS by rustls, then served over HTTP/1.1 by hyper. Shutdown stops
+/// accepting, signals every live connection to finish its in-flight
+/// request gracefully, and waits for them before returning.
+async fn serve_https(
+    listener: tokio::net::TcpListener,
+    app: Router,
+    acceptor: TlsAcceptor,
+) -> Result<()> {
+    use hyper_util::rt::TokioIo;
+    use hyper_util::service::TowerToHyperService;
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let mut connections = tokio::task::JoinSet::new();
+    loop {
+        tokio::select! {
+            () = shutdown_signal() => break,
+            accepted = listener.accept() => match accepted {
+                Ok((stream, peer)) => {
+                    let app = app.clone();
+                    let acceptor = acceptor.clone();
+                    let mut shutdown_rx = shutdown_rx.clone();
+                    connections.spawn(async move {
+                        match acceptor.accept(stream).await {
+                            Ok(tls_stream) => {
+                                let service = TowerToHyperService::new(app);
+                                let conn = hyper::server::conn::http1::Builder::new()
+                                    .serve_connection(TokioIo::new(tls_stream), service);
+                                tokio::pin!(conn);
+                                loop {
+                                    tokio::select! {
+                                        outcome = &mut conn => {
+                                            if let Err(err) = outcome {
+                                                tracing::debug!(
+                                                    %peer,
+                                                    error = %err,
+                                                    "TLS connection ended with error"
+                                                );
+                                            }
+                                            break;
+                                        }
+                                        _ = shutdown_rx.changed() => {
+                                            conn.as_mut().graceful_shutdown();
+                                        }
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                // Handshake failures are usually probes or
+                                // hostile clients: warn once per event.
+                                tracing::warn!(%peer, error = %err, "TLS handshake failed");
+                            }
+                        }
+                    });
+                }
+                Err(err) => tracing::warn!(error = %err, "accepting on TLS listener failed"),
+            },
+        }
+    }
+
+    // Graceful drain: tell every live connection to finish its in-flight
+    // request, then wait for all tasks to complete.
+    shutdown_tx.send_replace(true);
+    while connections.join_next().await.is_some() {}
     Ok(())
 }
 

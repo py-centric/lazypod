@@ -184,6 +184,8 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
 
     let config = ServerConfig::from_env(cli_overrides);
     initialize_tracing();
+    // Eager recorder install: no observation is lost to a no-op window.
+    lazypod_server::metrics::init();
 
     let audit_handle = bootstrap_audit().await?;
 

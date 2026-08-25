@@ -241,3 +241,18 @@ Weekly Digest Checklist
 4. Check ``active_websocket_streams`` peak against the 12/min open cap; investigate clients near the limit.
 5. Skim ``ActionRejected`` reasons for repeated policy denials indicating tooling misconfiguration.
 6. Verify logrotate completed daily and compressed archives exist back through the retention window.
+
+Schema Evolution
+
+Every audit record carries a schema version (``v``). Consumers MUST accept
+records whose ``v`` is greater than the version they were built for by
+persisting them verbatim (never dropping data) and flagging unknown fields
+as informational only. Breaking schema changes bump the major version and
+are announced in the changelog before any producer ships them.
+
+Retention Rationale
+
+The 90-day rotation window balances forensic usefulness (incident lookback
+well beyond typical discovery lag) against disk ceiling (~700 MB worst case);
+longer windows require an explicit compliance driver and should adopt the
+off-host shipping path once selected.

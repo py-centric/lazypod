@@ -51,6 +51,20 @@ cargo run
 ```
 or use the optimized binary as shown above.
 
+## Remote Monitoring (Server + Android Client)
+
+The repository ships three components:
+
+| Component | Path | Description |
+| --- | --- | --- |
+| Terminal UI | `src/` | Original ratatui dashboard for local Docker/Podman |
+| Server | `crates/lazypod-server` | Read-only REST API (`/api/v1`), hash-chained audit ledger, optional stop/start behind the `actions` cargo feature |
+| Android client | `apps/mobile` | Flutter app: pairing, dashboards, log viewer, capability-gated actions |
+
+Quick start for the monitoring stack lives in
+[docs/project/MIGRATION_PLAN.md](docs/project/MIGRATION_PLAN.md); the security
+model is documented in [docs/security.rst](docs/security.rst).
+
 ## Contributing
 
 We welcome contributions! Please see our [CONTRIBUTING.md](CONTRIBUTING.md) guide for information on local development, testing, and our required branching strategy for automated Semantic Versioning.

@@ -37,10 +37,13 @@ jobs:
       - name: Run Clippy with Pedantic Lints
         run: cargo clippy --workspace --all-targets -- -D warnings -W clippy::pedantic
 
+      - name: Install cargo-audit (prebuilt binary, keeps runtime modest)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
       - name: Security Audit
-        run: |
-          cargo install cargo-audit
-          cargo audit
+        run: cargo audit
 
   test:
     name: Test Suite (${{ matrix.name }})

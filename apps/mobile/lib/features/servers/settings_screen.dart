@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/live_sync.dart';
 import '../../core/providers/providers.dart';
 import '../../l10n/l10n.dart';
 
@@ -33,6 +34,8 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (confirmed ?? false) {
+      // Tear down the live event stream before credentials vanish.
+      await ref.read(connectionControllerProvider.notifier).stop();
       await auth.logout();
       // Router refreshListenable reacts to the AuthState change and lands
       // on /pairing automatically.

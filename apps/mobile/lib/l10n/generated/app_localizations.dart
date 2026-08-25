@@ -322,6 +322,18 @@ abstract class AppLocalizations {
   /// **'Offline: showing cached data'**
   String get offlineBanner;
 
+  /// No description provided for @liveBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get liveBadge;
+
+  /// No description provided for @reconnectBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection interrupted: showing cached data'**
+  String get reconnectBanner;
+
   /// No description provided for @staleDataChip.
   ///
   /// In en, this message translates to:
@@ -543,6 +555,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follow latest output'**
   String get logsFollowOffTooltip;
+
+  /// No description provided for @logsFollowResumeChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume live tail'**
+  String get logsFollowResumeChip;
 
   /// No description provided for @logsTailCount.
   ///

@@ -136,6 +136,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineBanner => 'Offline: showing cached data';
 
   @override
+  String get liveBadge => 'Live';
+
+  @override
+  String get reconnectBanner => 'Connection interrupted: showing cached data';
+
+  @override
   String staleDataChip(String time) {
     return 'Cached (updated $time)';
   }
@@ -258,6 +264,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsFollowOffTooltip => 'Follow latest output';
+
+  @override
+  String get logsFollowResumeChip => 'Resume live tail';
 
   @override
   String logsTailCount(int count) {

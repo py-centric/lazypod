@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/providers/live_sync.dart';
 import 'core/providers/providers.dart';
+import 'core/router/app_router.dart';
 import 'l10n/generated/app_localizations.dart';
 
 /// Root widget: wires the router, Material 3 themes (light / dark / high
@@ -26,6 +30,15 @@ class _LazyPodAppState extends ConsumerState<LazyPodApp>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Built once credentials are loaded (main() awaits AuthState.load()
+    // before the first frame) and reused afterwards so re-pairing never
+    // recreates the router mid-session.
+    _router ??= buildAppRouter(ref.read(authStateProvider));
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -33,16 +46,40 @@ class _LazyPodAppState extends ConsumerState<LazyPodApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    final auth = ref.read(authStateProvider);
-    if (auth.isPaired) {
-      ref.read(pollingAlertServiceProvider).start();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        final auth = ref.read(authStateProvider);
+        if (!auth.isPaired) return;
+        ref.read(pollingAlertServiceProvider).start();
+        // Ensure the event stream is connected and heal the background
+        // gap with exactly one REST refetch.
+        unawaited(
+          ref.read(connectionControllerProvider.notifier).resume(),
+        );
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        // Close the socket cleanly while suspended; providers keep their
+        // cached state for instant re-render on return.
+        unawaited(ref.read(connectionControllerProvider.notifier).pause());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        // Transient states (app switcher, permission dialogs): hold the
+        // current connection instead of churning it.
+        break;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final router = _router!;
+    // Kick the live stream once per configuration change; start() is
+    // idempotent, and post-frame keeps provider mutation out of build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(authStateProvider).isPaired) {
+        unawaited(ref.read(connectionControllerProvider.notifier).start());
+      }
+    });
     return MaterialApp.router(
       title: 'LazyPod',
       debugShowCheckedModeBanner: false,

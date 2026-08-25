@@ -301,7 +301,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Engine information unavailable; pull to refresh and retry.';
 
   @override
+  String get navDashboard => 'Dashboard';
+
+  @override
   String get navContainers => 'Containers';
+
+  @override
+  String get navServers => 'Servers';
 
   @override
   String get pairingCleartextWarning =>

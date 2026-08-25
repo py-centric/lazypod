@@ -616,11 +616,23 @@ abstract class AppLocalizations {
   /// **'Engine information unavailable; pull to refresh and retry.'**
   String get actionEngineMissing;
 
+  /// No description provided for @navDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard'**
+  String get navDashboard;
+
   /// No description provided for @navContainers.
   ///
   /// In en, this message translates to:
   /// **'Containers'**
   String get navContainers;
+
+  /// No description provided for @navServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get navServers;
 
   /// No description provided for @pairingCleartextWarning.
   ///

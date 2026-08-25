@@ -6,7 +6,8 @@
 //! Router composition:
 //! - public: `/healthz`, `/health/liveness`, `/health/readiness`, `/version`
 //! - protected (`/api/v1`, bearer-gated): snapshot, paged collections,
-//!   logs, inspect, image history and registry search.
+//!   logs, inspect, image history, registry search and the ADR-0004
+//!   WebSocket event stream at `/api/v1/events`.
 //!
 //! Mutating action routes live in [`actions`] and mount only when the
 //! opt-in `actions` cargo feature is compiled in.
@@ -27,6 +28,7 @@ pub mod pagination;
 pub mod resources;
 pub mod support;
 pub mod validators;
+pub mod ws;
 
 pub use resources::SnapshotResponse;
 
@@ -61,7 +63,7 @@ fn capabilities() -> Vec<&'static str> {
 /// Compose the API v1 route table, merging mutation routes only when the
 /// `actions` feature is compiled in.
 fn api_routes() -> Router<AppState> {
-    let base = resources::api_routes();
+    let base = resources::api_routes().merge(ws::router());
 
     #[cfg(feature = "actions")]
     let base = base.merge(actions::action_routes());

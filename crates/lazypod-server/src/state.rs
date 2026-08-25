@@ -29,6 +29,11 @@ impl DenyList {
     }
 }
 
+/// Subscriber capacity of the snapshot event hub (ADR-0004). Each
+/// subscriber buffers at most this many payloads; overflow drops the
+/// OLDEST queued payload, never blocking the publisher.
+pub const EVENT_HUB_CAPACITY: usize = 16;
+
 struct Inner {
     ctx: CommandCtx,
     auth: AuthVerifier,
@@ -39,6 +44,8 @@ struct Inner {
     verify_permits: Arc<tokio::sync::Semaphore>,
     /// Replay guard keyed by the mutation `Idempotency-Key` header.
     idempotency: Arc<crate::idempotency::IdempotencyStore>,
+    /// Snapshot event hub carrying canonical payload JSON (ADR-0004).
+    event_hub: tokio::sync::broadcast::Sender<String>,
     /// Readiness flag: set once startup configuration finished resolving.
     config_loaded: AtomicBool,
     started_at: DateTime<Utc>,
@@ -69,6 +76,7 @@ impl AppState {
         auth: AuthVerifier,
         audit: AuditHandle,
     ) -> Self {
+        let (event_hub, _hub_receiver) = tokio::sync::broadcast::channel(EVENT_HUB_CAPACITY);
         Self {
             inner: Arc::new(Inner {
                 ctx: CommandCtx::new(client, engines),
@@ -78,6 +86,7 @@ impl AppState {
                 rate_limiter: Arc::new(crate::ratelimit::AuthRateLimiter::from_env()),
                 verify_permits: Arc::new(tokio::sync::Semaphore::new(8)),
                 idempotency: Arc::new(crate::idempotency::IdempotencyStore::new()),
+                event_hub,
                 config_loaded: AtomicBool::new(false),
                 started_at: Utc::now(),
             }),
@@ -118,6 +127,15 @@ impl AppState {
     #[must_use]
     pub fn idempotency(&self) -> &Arc<crate::idempotency::IdempotencyStore> {
         &self.inner.idempotency
+    }
+
+    /// Snapshot event hub (ADR-0004).
+    ///
+    /// Carries canonical snapshot payload JSON strings; publishing when no
+    /// client is connected is a harmless no-op. Cloning the sender is cheap.
+    #[must_use]
+    pub fn event_hub(&self) -> tokio::sync::broadcast::Sender<String> {
+        self.inner.event_hub.clone()
     }
 
     /// Mark the readiness probe's config dependency as satisfied.

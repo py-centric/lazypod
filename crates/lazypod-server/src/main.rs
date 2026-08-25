@@ -208,6 +208,20 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
 
     let app = build_router(state.clone());
 
+    // ADR-0004 event stream: poll snapshots on a fixed cadence and fan out
+    // canonical payloads whenever they change. Dropping the handle detaches
+    // the loop; it exits on its own when the shutdown watch flips below.
+    let (refresh_shutdown_tx, refresh_shutdown_rx) = tokio::sync::watch::channel(false);
+    drop(lazypod_server::routes::ws::spawn_refresh_loop(
+        state.clone(),
+        lazypod_server::routes::ws::refresh_interval_from_env(),
+        refresh_shutdown_rx,
+    ));
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = refresh_shutdown_tx.send(true);
+    });
+
     // Optional in-process TLS termination: opt-in via LAZYPOD_TLS_CERT +
     // LAZYPOD_TLS_KEY (see ADR-0010). Half-configured env fails startup;
     // unset means the plain loopback HTTP default is unchanged.

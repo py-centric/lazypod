@@ -47,7 +47,7 @@ tasks:
     cmds:
       - |
         cd apps/mobile && flutter run \
-          --dart-define=API_URL=http://127.0.1:{{.PORT}} \
+          --dart-define=API_URL=http://127.0.0.1:{{.PORT}} \
           -d {{.DEVICE}}
 
   infra:up:

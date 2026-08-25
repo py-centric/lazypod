@@ -38,3 +38,6 @@ constitution_analysis.md
 .DS_Store
 Thumbs.db
 docs/_build/
+.agents/
+.opencode/
+.opencode.json*

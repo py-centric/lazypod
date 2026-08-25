@@ -9,6 +9,7 @@ import '../../features/pairing/pairing_screen.dart';
 import '../../features/servers/settings_screen.dart';
 import '../auth/auth_state.dart';
 import '../models/models.dart';
+import 'nav_shell.dart';
 
 /// Canonical route paths.
 const String routePairing = '/pairing';
@@ -42,14 +43,28 @@ GoRouter buildAppRouter(AuthState auth) {
         path: routePairing,
         builder: (context, state) => PairingScreen(auth: auth),
       ),
-      GoRoute(
-        path: routeDashboard,
-        builder: (context, state) => const DashboardScreen(),
+      // Adaptive navigation shell (constitution mandate): top-level
+      // destinations render inside NavShell so the NavigationBar/Rail stays
+      // visible across dashboard, containers and servers.
+      ShellRoute(
+        builder: (context, state, child) => NavShell(child: child),
+        routes: [
+          GoRoute(
+            path: routeDashboard,
+            builder: (context, state) => const DashboardScreen(),
+          ),
+          GoRoute(
+            path: routeContainers,
+            builder: (context, state) => const ContainersScreen(),
+          ),
+          GoRoute(
+            path: routeServers,
+            builder: (context, state) => const SettingsScreen(),
+          ),
+        ],
       ),
-      GoRoute(
-        path: routeContainers,
-        builder: (context, state) => const ContainersScreen(),
-      ),
+      // Detail and log routes stay outside the shell: pushed full-screen
+      // above it by go_router.
       GoRoute(
         path: '/containers/:id',
         builder: (context, state) {
@@ -68,10 +83,6 @@ GoRouter buildAppRouter(AuthState auth) {
           engine: state.uri.queryParameters['engine'],
           containerName: state.uri.queryParameters['name'],
         ),
-      ),
-      GoRoute(
-        path: routeServers,
-        builder: (context, state) => const SettingsScreen(),
       ),
     ],
   );

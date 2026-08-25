@@ -13,7 +13,21 @@ chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.5", features = ["derive"] }
 http = "1"
 http-body-util = "0.1"
+hyper = { version = "1.11", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = [
+    "service",
+    "tokio",
+] }
 rand = "0.10"
+rustls = { version = "0.23", default-features = false, features = [
+    "logging",
+    "ring",
+    "std",
+    "tls12",
+] }
+# Direct dep only to force the `std` feature (file-based PEM loading).
+rustls-pki-types = { version = "1.15", features = ["std"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 regex = "1.11"
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }

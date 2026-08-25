@@ -19,6 +19,7 @@ pub mod middleware;
 pub mod ratelimit;
 pub mod routes;
 pub mod state;
+pub mod tls;
 
 /// Crate display name used by the version endpoint.
 pub const SERVER_NAME: &str = "lazypod-server";

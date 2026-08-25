@@ -1,17 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../widgets/connection_banner.dart';
 import '../widgets/empty_state.dart';
 
-/// Virtualized log tail view (ListView.builder over GET
-/// /api/v1/containers/{id}/logs?tail=N) with a follow toggle.
+/// Virtualized log tail view over GET /api/v1/containers/{id}/logs?tail=N
+/// with a real follow mode.
 ///
-/// Follow mode sticks to the newest line on rebuilds. Live streaming via the
-/// WebSocket scaffold (core/ws/stream_socket.dart) is intentionally left as
-/// a stub until the server exposes a stream endpoint.
+/// Follow behaviour:
+/// - While enabled AND the app is foregrounded, the endpoint re-polls every
+///   [followPollInterval]; freshly appended lines extend the buffer with a
+///   count-offset dedupe (lines already shown occupy the head of each tail
+///   window).
+/// - Auto-scroll sticks to the newest line unless the user scrolled up;
+///   manual scroll-up pauses follow and surfaces a re-enable chip. Scroll
+///   animation honours MediaQuery disableAnimations (accessibility).
+/// - Backgrounding pauses polling via WidgetsBindingObserver; resuming
+///   restores it without losing the buffered tail.
 class LogViewerScreen extends ConsumerStatefulWidget {
   const LogViewerScreen({
     super.key,
@@ -28,22 +39,157 @@ class LogViewerScreen extends ConsumerStatefulWidget {
   ConsumerState<LogViewerScreen> createState() => _LogViewerScreenState();
 }
 
-class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
-  static const int _defaultTail = 200;
+class _LogViewerScreenState extends ConsumerState<LogViewerScreen>
+    with WidgetsBindingObserver {
+  static const int defaultTail = 200;
+
+  /// Cadence of the follow-mode refresh loop.
+  static const Duration followPollInterval = Duration(seconds: 2);
+
+  /// Upper bound for the in-memory buffer so an endless chatty container
+  /// cannot grow the list unbounded.
+  static const int maxBufferedLines = 2000;
 
   bool _follow = true;
+  bool _foreground = true;
+  bool _initialLoading = true;
+  bool _pollInFlight = false;
+  Object? _error;
+  List<String> _lines = const <String>[];
+  Timer? _pollTimer;
   final ScrollController _scrollController = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadInitial();
+  }
+
+  @override
   void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _jumpToBottom() {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Only a resumed application polls; paused/hidden/inactive suspend
+    // the timer so backgrounded devices stop hammering the server.
+    setState(() => _foreground = state == AppLifecycleState.resumed);
+    _syncPollTimer();
+  }
+
+  bool get _shouldPoll => _follow && _foreground;
+
+  /// Starts or stops the periodic poll to match the current mode.
+  void _syncPollTimer() {
+    if (_shouldPoll && !_initialLoading && _error == null) {
+      _pollTimer ??= Timer.periodic(followPollInterval, (_) => _pollTick());
+    } else {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    }
+  }
+
+  Future<void> _loadInitial() async {
+    setState(() {
+      _initialLoading = true;
+      _error = null;
+    });
+    try {
+      final page = await ref
+          .read(apiClientProvider)
+          .logs(widget.containerId, engine: widget.engine, tail: defaultTail);
+      if (!mounted) return;
+      setState(() => _lines = page.logs);
+      if (_follow) _stickToBottom();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error);
+    } finally {
+      if (mounted) {
+        setState(() => _initialLoading = false);
+        _syncPollTimer();
+      }
+    }
+  }
+
+  /// One follow-mode refresh: fetches the tail window and appends only the
+  /// lines beyond the count already shown (count-offset dedupe).
+  Future<void> _pollTick() async {
+    if (_pollInFlight || !mounted || !_shouldPoll) return;
+    _pollInFlight = true;
+    try {
+      final page = await ref
+          .read(apiClientProvider)
+          .logs(widget.containerId, engine: widget.engine, tail: defaultTail);
+      if (!mounted) return;
+      final fresh = page.logs;
+      final addition = fresh.length <= _lines.length
+          ? const <String>[]
+          : fresh.sublist(_lines.length);
+      if (addition.isEmpty) return;
+      setState(() {
+        var merged = [..._lines, ...addition];
+        if (merged.length > maxBufferedLines) {
+          merged = merged.sublist(merged.length - maxBufferedLines);
+        }
+        _lines = merged;
+      });
+      if (_follow) _stickToBottom();
+    } catch (_) {
+      // Transient failure: keep the current buffer; the next tick retries.
+    } finally {
+      _pollInFlight = false;
+    }
+  }
+
+  void _toggleFollow() {
+    setState(() => _follow = !_follow);
+    if (_follow) {
+      _syncPollTimer();
+      unawaited(_pollTick());
+      _stickToBottom();
+    } else {
+      _syncPollTimer();
+    }
+  }
+
+  void _resumeFollow() {
+    setState(() => _follow = true);
+    _syncPollTimer();
+    unawaited(_pollTick());
+    _stickToBottom();
+  }
+
+  void _handleUserScroll(UserScrollNotification notification) {
+    // Scrolling away from the bottom is an explicit pause request; the
+    // chip brings live following back.
+    if (!_follow) return;
+    if (notification.direction == ScrollDirection.forward &&
+        notification.metrics.extentBefore > 0) {
+      setState(() => _follow = false);
+      _syncPollTimer();
+    }
+  }
+
+  /// Jumps (or animates, unless animations are disabled) to the newest
+  /// line after the frame with the new content has been laid out.
+  void _stickToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients && mounted) {
-        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        );
       }
     });
   }
@@ -51,14 +197,6 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final logsAsync = ref.watch(
-      containerLogsProvider(
-        widget.containerId,
-        engine: widget.engine,
-        tail: _defaultTail,
-      ),
-    );
-
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.logsTitle),
@@ -70,14 +208,7 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
             icon: Icon(_follow
                 ? Icons.vertical_align_bottom
                 : Icons.pause_circle_outline),
-            onPressed: () {
-              setState(() {
-                _follow = !_follow;
-                // TODO(ws): once StreamSocket is wired, follow also toggles
-                // subscription of live frames appended below the fetched tail.
-                if (_follow) _jumpToBottom();
-              });
-            },
+            onPressed: _toggleFollow,
           ),
         ],
       ),
@@ -88,62 +219,77 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text(
-              l10n.logsTailCount(_defaultTail),
+              l10n.logsTailCount(defaultTail),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          Expanded(
-            child: logsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorRetryView(
-                detail: '$error',
-                onRetry: () => ref.invalidate(
-                  containerLogsProvider(
-                    widget.containerId,
-                    engine: widget.engine,
-                    tail: _defaultTail,
-                  ),
-                ),
-              ),
-              data: (page) {
-                if (page.logs.isEmpty) {
-                  return EmptyState(
-                    icon: Icons.article_outlined,
-                    title: l10n.logsEmptyTitle,
-                    explanation: l10n.logsEmpty,
-                    actionLabel: l10n.retryLabel,
-                    onAction: () => ref.invalidate(
-                      containerLogsProvider(
-                        widget.containerId,
-                        engine: widget.engine,
-                        tail: _defaultTail,
-                      ),
-                    ),
-                  );
-                }
-                if (_follow) _jumpToBottom();
-                return SelectionArea(
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: page.logs.length,
-                    itemBuilder: (context, index) {
-                      return Text(
-                        page.logs[index],
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12.5,
-                          height: 1.35,
-                        ),
-                      );
-                    },
+          Expanded(child: _buildBody(context, l10n)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, AppLocalizations l10n) {
+    if (_initialLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return _ErrorRetryView(
+        detail: '$_error',
+        onRetry: _loadInitial,
+      );
+    }
+    if (_lines.isEmpty) {
+      return EmptyState(
+        icon: Icons.article_outlined,
+        title: l10n.logsEmptyTitle,
+        explanation: l10n.logsEmpty,
+        actionLabel: l10n.retryLabel,
+        onAction: _loadInitial,
+      );
+    }
+    return Stack(
+      children: [
+        NotificationListener<UserScrollNotification>(
+          onNotification: (notification) {
+            _handleUserScroll(notification);
+            return false;
+          },
+          child: SelectionArea(
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(16),
+              itemCount: _lines.length,
+              itemBuilder: (context, index) {
+                return Text(
+                  _lines[index],
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12.5,
+                    height: 1.35,
                   ),
                 );
               },
             ),
           ),
-        ],
-      ),
+        ),
+        if (!_follow)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              // 48dp minimum touch target per the accessibility gate.
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _resumeFollow,
+                icon: const Icon(Icons.vertical_align_bottom),
+                label: Text(l10n.logsFollowResumeChip),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

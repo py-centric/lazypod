@@ -1,0 +1,58 @@
+# Supply chain security gates: CycloneDX software bill of materials and
+# high-severity filesystem vulnerability scanning over the whole tree.
+#
+# Pushes and pull requests to main gate on HIGH and CRITICAL findings, and a
+# weekly Monday cron rescans pinned dependencies so newly published CVEs
+# surface even when application code has not changed. Both steps are pure
+# filesystem scans (no Rust compilation), keeping runtime modest.
+name: Supply Chain
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    # Weekly Monday 06:23 UTC rescan; off-the-hour minute avoids top-of-hour
+    # GitHub Actions cron contention.
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom-and-vulnerability-scan:
+    name: SBOM and Vulnerability Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Equivalent of: syft packages dir:. -o cyclonedx-json > sbom.json
+      # (sbom-action catalogs the workspace directory by default).
+      - name: Generate CycloneDX SBOM (syft)
+        uses: anchore/sbom-action@v0
+        with:
+          format: cyclonedx-json
+          artifact-name: sbom.json
+          upload-artifact: true
+
+      # Blocking gate: exits non-zero when HIGH or CRITICAL findings exist.
+      # Unfixed upstream vulnerabilities are ignored to keep the signal
+      # actionable (nothing to upgrade to yet).
+      - name: Vulnerability Scan (trivy fs)
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: false
+        with:
+          scan-type: fs
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true

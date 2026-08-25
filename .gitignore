@@ -19,6 +19,7 @@ config/secrets.env
 .ty_cache/
 __pycache__/
 .task/
+.tmp/
 dist/
 build/
 bin/

@@ -190,4 +190,28 @@ class ContainersPager extends _$ContainersPager {
     _filter = filter;
     state = AsyncValue.data(current.copyWith(filter: filter));
   }
+
+  /// Authoritative full-replace from a live /api/v1/events snapshot frame.
+  ///
+  /// running[] plus stopped[] cover the entire server inventory, so the
+  /// accumulated pages are swapped wholesale and pagination collapses
+  /// (hasMore false) until the next REST refresh re-opens paging. A merge
+  /// already in flight is allowed to land first; the next frame heals it.
+  void applyLiveInventory(Snapshot snap) {
+    final current = state.value;
+    if (current != null && current.isLoadingMore) return;
+    final items = <ContainerInfo>[...snap.running, ...snap.stopped];
+    _filter = current?.filter ?? _filter;
+    state = AsyncValue.data(
+      ContainersPageState(
+        items: items,
+        total: items.length,
+        offset: items.length,
+        hasMore: false,
+        filter: _filter,
+        updatedAt: snap.generatedAt ?? DateTime.now(),
+        isStale: false,
+      ),
+    );
+  }
 }

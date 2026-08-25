@@ -62,6 +62,8 @@
   "dashboardPartialErrorsTitle": "The server reported partial errors:",
   "dashboardSnapshotUnavailable": "Snapshot is unavailable right now.",
   "offlineBanner": "Offline: showing cached data",
+  "liveBadge": "Live",
+  "reconnectBanner": "Connection interrupted: showing cached data",
   "staleDataChip": "Cached (updated {time})",
   "@staleDataChip": {
     "placeholders": {
@@ -144,6 +146,7 @@
   "logsTitle": "Logs",
   "logsFollowOnTooltip": "Following latest output (tap to pause)",
   "logsFollowOffTooltip": "Follow latest output",
+  "logsFollowResumeChip": "Resume live tail",
   "logsTailCount": "Last {count} lines",
   "@logsTailCount": {
     "placeholders": {

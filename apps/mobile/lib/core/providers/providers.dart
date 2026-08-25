@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../core/api/api_client.dart';
-import '../../core/alerts/polling_alert_service.dart';
-import '../../core/auth/auth_state.dart';
-import '../../core/models/models.dart';
+import '../api/api_client.dart';
+import '../alerts/polling_alert_service.dart';
+import '../auth/auth_state.dart';
+import '../models/models.dart';
+import '../ws/stream_socket.dart';
 
 part 'providers.g.dart';
 
@@ -38,6 +41,35 @@ Stream<List<ConnectivityResult>> connectivityStatus(Ref ref) {
   return Connectivity().onConnectivityChanged;
 }
 
+/// Fan-out point for authoritative snapshots arriving over the live
+/// /api/v1/events stream.
+///
+/// The connection controller publishes every order-checked [SnapshotFrame]
+/// payload here; the dashboard provider subscribes, so live replaces land
+/// in exactly the same provider the REST cold start feeds. Kept alive so
+/// frames published while no screen watches the dashboard still reach the
+/// containers pager and caches.
+class SnapshotFrameBus {
+  final _controller = StreamController<Snapshot>.broadcast();
+
+  /// Latest frames, newest applied last (ordering is enforced upstream).
+  Stream<Snapshot> get stream => _controller.stream;
+
+  /// Publishes one authoritative full-replace payload.
+  void publish(Snapshot snap) {
+    if (!_controller.isClosed) _controller.add(snap);
+  }
+
+  Future<void> close() => _controller.close();
+}
+
+@Riverpod(keepAlive: true)
+SnapshotFrameBus snapshotFrameBus(Ref ref) {
+  final bus = SnapshotFrameBus();
+  ref.onDispose(bus.close);
+  return bus;
+}
+
 /// Last successful snapshot, kept alive across provider rebuilds so a
 /// failed refresh degrades to cached data instead of wiping the grid.
 class SnapshotCache {
@@ -57,24 +89,38 @@ class SnapshotView {
   final bool isStale;
 }
 
-/// Dashboard snapshot with stale-data fallback.
+/// Dashboard snapshot with stale-data fallback plus live WebSocket ingest.
 ///
-/// On fetch failure the previous good snapshot stays visible and is
-/// flagged stale (rendered as a timestamp chip); only a cold failure
-/// with no cache propagates as an error.
+/// Emission sequence:
+/// 1. Cold start over REST (GET /api/v1/snapshot). On fetch failure the
+///    previous good snapshot stays visible and is flagged stale (rendered
+///    as a timestamp chip); only a cold failure with no cache propagates
+///    as an error.
+/// 2. Live tail: every frame on the [snapshotFrameBus] is yielded as an
+///    authoritative full-replace with no REST round-trip. Frames are
+///    order-guarded upstream ([StreamSocket]), so delayed redelivery
+///    never regresses the grid.
+///
+/// Invalidation (pull-to-refresh, resume healing) restarts the sequence
+/// and therefore performs exactly one fresh REST fetch.
 @riverpod
-Future<SnapshotView> snapshot(Ref ref) async {
+Stream<SnapshotView> snapshot(Ref ref) async* {
   final cache = ref.watch(snapshotCacheProvider);
+  final bus = ref.watch(snapshotFrameBusProvider);
   try {
     final snap = await ref.watch(apiClientProvider).snapshot();
     cache.latest = snap;
-    return SnapshotView(snapshot: snap);
+    yield SnapshotView(snapshot: snap);
   } catch (error, stackTrace) {
     final cached = cache.latest;
-    if (cached != null) {
-      return SnapshotView(snapshot: cached, isStale: true);
+    if (cached == null) {
+      Error.throwWithStackTrace(error, stackTrace);
     }
-    Error.throwWithStackTrace(error, stackTrace);
+    yield SnapshotView(snapshot: cached, isStale: true);
+  }
+  await for (final snap in bus.stream) {
+    cache.latest = snap;
+    yield SnapshotView(snapshot: snap);
   }
 }
 

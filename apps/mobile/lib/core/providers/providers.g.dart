@@ -195,6 +195,52 @@ final class ConnectivityStatusProvider
 String _$connectivityStatusHash() =>
     r'90eaa0e3dcd34395c28956279426a9a43e53e8d1';
 
+@ProviderFor(snapshotFrameBus)
+final snapshotFrameBusProvider = SnapshotFrameBusProvider._();
+
+final class SnapshotFrameBusProvider
+    extends
+        $FunctionalProvider<
+          SnapshotFrameBus,
+          SnapshotFrameBus,
+          SnapshotFrameBus
+        >
+    with $Provider<SnapshotFrameBus> {
+  SnapshotFrameBusProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'snapshotFrameBusProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$snapshotFrameBusHash();
+
+  @$internal
+  @override
+  $ProviderElement<SnapshotFrameBus> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SnapshotFrameBus create(Ref ref) {
+    return snapshotFrameBus(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SnapshotFrameBus value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SnapshotFrameBus>(value),
+    );
+  }
+}
+
+String _$snapshotFrameBusHash() => r'04c8e3e38172136bd52c45b94f6ae0c4f5ae7cce';
+
 @ProviderFor(snapshotCache)
 final snapshotCacheProvider = SnapshotCacheProvider._();
 
@@ -236,34 +282,61 @@ final class SnapshotCacheProvider
 
 String _$snapshotCacheHash() => r'77fd3514f7fe7c76c3a4e3bf322d0ac234505f2a';
 
-/// Dashboard snapshot with stale-data fallback.
+/// Dashboard snapshot with stale-data fallback plus live WebSocket ingest.
 ///
-/// On fetch failure the previous good snapshot stays visible and is
-/// flagged stale (rendered as a timestamp chip); only a cold failure
-/// with no cache propagates as an error.
+/// Emission sequence:
+/// 1. Cold start over REST (GET /api/v1/snapshot). On fetch failure the
+///    previous good snapshot stays visible and is flagged stale (rendered
+///    as a timestamp chip); only a cold failure with no cache propagates
+///    as an error.
+/// 2. Live tail: every frame on the [snapshotFrameBus] is yielded as an
+///    authoritative full-replace with no REST round-trip. Frames are
+///    order-guarded upstream ([StreamSocket]), so delayed redelivery
+///    never regresses the grid.
+///
+/// Invalidation (pull-to-refresh, resume healing) restarts the sequence
+/// and therefore performs exactly one fresh REST fetch.
 
 @ProviderFor(snapshot)
 final snapshotProvider = SnapshotProvider._();
 
-/// Dashboard snapshot with stale-data fallback.
+/// Dashboard snapshot with stale-data fallback plus live WebSocket ingest.
 ///
-/// On fetch failure the previous good snapshot stays visible and is
-/// flagged stale (rendered as a timestamp chip); only a cold failure
-/// with no cache propagates as an error.
+/// Emission sequence:
+/// 1. Cold start over REST (GET /api/v1/snapshot). On fetch failure the
+///    previous good snapshot stays visible and is flagged stale (rendered
+///    as a timestamp chip); only a cold failure with no cache propagates
+///    as an error.
+/// 2. Live tail: every frame on the [snapshotFrameBus] is yielded as an
+///    authoritative full-replace with no REST round-trip. Frames are
+///    order-guarded upstream ([StreamSocket]), so delayed redelivery
+///    never regresses the grid.
+///
+/// Invalidation (pull-to-refresh, resume healing) restarts the sequence
+/// and therefore performs exactly one fresh REST fetch.
 
 final class SnapshotProvider
     extends
         $FunctionalProvider<
           AsyncValue<SnapshotView>,
           SnapshotView,
-          FutureOr<SnapshotView>
+          Stream<SnapshotView>
         >
-    with $FutureModifier<SnapshotView>, $FutureProvider<SnapshotView> {
-  /// Dashboard snapshot with stale-data fallback.
+    with $FutureModifier<SnapshotView>, $StreamProvider<SnapshotView> {
+  /// Dashboard snapshot with stale-data fallback plus live WebSocket ingest.
   ///
-  /// On fetch failure the previous good snapshot stays visible and is
-  /// flagged stale (rendered as a timestamp chip); only a cold failure
-  /// with no cache propagates as an error.
+  /// Emission sequence:
+  /// 1. Cold start over REST (GET /api/v1/snapshot). On fetch failure the
+  ///    previous good snapshot stays visible and is flagged stale (rendered
+  ///    as a timestamp chip); only a cold failure with no cache propagates
+  ///    as an error.
+  /// 2. Live tail: every frame on the [snapshotFrameBus] is yielded as an
+  ///    authoritative full-replace with no REST round-trip. Frames are
+  ///    order-guarded upstream ([StreamSocket]), so delayed redelivery
+  ///    never regresses the grid.
+  ///
+  /// Invalidation (pull-to-refresh, resume healing) restarts the sequence
+  /// and therefore performs exactly one fresh REST fetch.
   SnapshotProvider._()
     : super(
         from: null,
@@ -280,17 +353,17 @@ final class SnapshotProvider
 
   @$internal
   @override
-  $FutureProviderElement<SnapshotView> $createElement(
+  $StreamProviderElement<SnapshotView> $createElement(
     $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
+  ) => $StreamProviderElement(pointer);
 
   @override
-  FutureOr<SnapshotView> create(Ref ref) {
+  Stream<SnapshotView> create(Ref ref) {
     return snapshot(ref);
   }
 }
 
-String _$snapshotHash() => r'42f2cde6fd4c0a533496de1dd5007ab8637d050a';
+String _$snapshotHash() => r'8ce1a365e9fbf1ae5ba1fdb53b7aee2c3c67c748';
 
 @ProviderFor(containerLogs)
 final containerLogsProvider = ContainerLogsFamily._();

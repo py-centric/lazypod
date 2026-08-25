@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod logs;
+pub mod retry;
 pub mod snapshot;
 
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use crate::engine::EngineClient;
 
 pub use actions::{apply_action, image_history, inspect, search_images};
 pub use logs::{container_logs, pod_logs};
+pub use retry::{retry_with_backoff, retry_with_policy};
 pub use snapshot::{snapshot, SnapshotData};
 
 /// Shared context for headless core commands: the engine client plus the
@@ -47,10 +49,19 @@ mod tests {
 
     /// Configurable fake engine: selected list queries fail to exercise
     /// partial-failure semantics; mutations are recorded for dispatch tests.
+    /// Transient (`io::Error`) failures are injectable with a remaining-count
+    /// so retry behavior is observable via call counters.
     #[derive(Default)]
     struct FakeEngine {
         fail_containers: bool,
         fail_volumes: bool,
+        /// Remaining transient `io::Error` failures for `get_containers`.
+        transient_container_failures: Mutex<u32>,
+        /// Total `get_containers` invocations.
+        container_calls: Mutex<u32>,
+        /// When true, `action_container` fails transiently on every attempt
+        /// (after recording the dispatch) to prove mutations never retry.
+        fail_action_transiently: bool,
         actions: Mutex<Vec<(String, String, ResourceAction)>>,
         last_tail: Mutex<Option<usize>>,
     }
@@ -80,6 +91,16 @@ mod tests {
     #[async_trait]
     impl EngineClient for FakeEngine {
         async fn get_containers(&self, _engines: &[String]) -> Result<Vec<Container>> {
+            *self.container_calls.lock().expect("lock") += 1;
+            let mut pending = self.transient_container_failures.lock().expect("lock");
+            if *pending > 0 {
+                *pending -= 1;
+                return Err(anyhow::Error::new(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "engine hiccup",
+                )));
+            }
+            drop(pending);
             if self.fail_containers {
                 return Err(anyhow!("engine unreachable"));
             }
@@ -127,6 +148,12 @@ mod tests {
                 .lock()
                 .expect("lock")
                 .push((engine.to_string(), id.to_string(), action));
+            if self.fail_action_transiently {
+                return Err(anyhow::Error::new(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "engine hiccup during action",
+                )));
+            }
             Ok(())
         }
         async fn run_container(
@@ -251,6 +278,64 @@ mod tests {
         );
         assert!(errors.iter().any(|e| e.contains("Containers:")));
         assert!(errors.iter().any(|e| e.contains("Volumes:")));
+    }
+
+    #[tokio::test]
+    async fn test_snapshot_retries_transient_failures_then_succeeds() {
+        let fake = Arc::new(FakeEngine {
+            transient_container_failures: Mutex::new(2),
+            ..FakeEngine::default()
+        });
+        let ctx = ctx_with(Arc::clone(&fake));
+        let (data, errors) = snapshot(&ctx).await.expect("snapshot recovers");
+
+        assert!(errors.is_empty(), "third attempt succeeds: {errors:?}");
+        assert_eq!(data.running.len(), 1);
+        // Two transient failures plus one success: exactly MAX_ATTEMPTS.
+        assert_eq!(*fake.container_calls.lock().expect("lock"), 3);
+        assert_eq!(
+            *fake.transient_container_failures.lock().expect("lock"),
+            0,
+            "injected failures fully consumed"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_snapshot_persistent_transient_failure_degrades_gracefully() {
+        let fake = Arc::new(FakeEngine {
+            transient_container_failures: Mutex::new(u32::MAX),
+            ..FakeEngine::default()
+        });
+        let ctx = ctx_with(fake);
+        let (data, errors) = snapshot(&ctx).await.expect("snapshot must not fail");
+
+        assert!(data.running.is_empty());
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("Containers:"));
+    }
+
+    #[tokio::test]
+    async fn test_apply_action_never_retries_transient_errors() {
+        let fake = Arc::new(FakeEngine {
+            fail_action_transiently: true,
+            ..FakeEngine::default()
+        });
+        let ctx = ctx_with(Arc::clone(&fake));
+        let reference = ResourceRef {
+            kind: ResourceKind::Container,
+            engine: "fake".into(),
+            id: "c1".into(),
+        };
+
+        let result = apply_action(&ctx, &reference, ResourceAction::Stop).await;
+        assert!(result.is_err(), "transient action failure surfaces");
+        // Exactly one dispatch even though the error classifies transient:
+        // mutations are single-shot by contract (never auto-retried).
+        assert_eq!(fake.recorded().len(), 1);
+        assert_eq!(
+            fake.recorded(),
+            vec![("fake".into(), "c1".into(), ResourceAction::Stop)]
+        );
     }
 
     #[tokio::test]

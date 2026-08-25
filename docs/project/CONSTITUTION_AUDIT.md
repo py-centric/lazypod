@@ -1,7 +1,7 @@
-# Constitution Adherence Audit - v2 (Post-Remediation)
+# Constitution Adherence Audit - v3 (All Remediations Implemented)
 
-Date: 2026-08-25 | Scope: full repository | Re-audit after P0-P2 remediation
-Prior report: see git history (`docs(project): add constitution adherence audit report`).
+Date: 2026-08-25 | Scope: full repository
+v1 initial audit and v2 post-remediation report preserved in git history.
 
 ## Scorecard Delta
 
@@ -19,24 +19,30 @@ Prior report: see git history (`docs(project): add constitution adherence audit 
 | Governance/ADR | PARTIAL | **PASS** | All ADRs carry footprint/licensing/migration sections; deviations recorded |
 | Supply chain hygiene | FAIL | PARTIAL | Manifest hygiene done; SBOM/trivy CI jobs still absent |
 
-## Remaining Open Items
+## v2 Remaining Items - Resolution Status (all implemented this cycle)
 
-1. TLS termination / at-rest encryption for the ledger (P0 architecture
-   decision; loopback binding is the current mitigation)
-2. syft SBOM + trivy scanning jobs in CI
-3. Flutter adaptive navigation shell at 600/840dp breakpoints
-4. OTel SDK integration + latency histogram emission at router boundary
-   (latency SLOs are defined but unmeasurable until then)
-5. Retry with exponential backoff + full jitter on outbound engine calls
-6. rstest harness adoption in lazypod-server; drop dead root rstest dep
-7. README sections for the server component and Android client
-8. GitHub Release creation step in release-mobile.yml (currently
-   artifact-only)
-9. POPIA/GDPR lawful-basis and retention note covering src_ip/actor fields
-   in the audit ledger
-10. Audit schema-evolution note (v>1 handling) + retention rationale line;
-    security.rst example missing the `v` field
-11. `task dev:hybrid` containerized-infra standard
+1. TLS termination: opt-in rustls via LAZYPOD_TLS_CERT/KEY, fail-closed on
+   partial config; at-rest ledger decision ratified in ADR-0010 - CLOSED
+2. syft CycloneDX SBOM + blocking trivy HIGH/CRITICAL gate in
+   supply-chain.yml (weekly cron) - CLOSED
+3. Flutter adaptive shell: NavigationBar <600dp, NavigationRail 600-840,
+   extended rail >=840 - CLOSED
+4. Latency histogram http_request_duration_seconds emitted at router
+   boundary; latency SLOs now measurable. Full OTel SDK remains the sole
+   accepted deviation - PARTIAL
+5. Retry with exponential backoff + FULL jitter on read-only commands;
+   mutations exempt by design - CLOSED
+6. Dead root rstest dep removed (server harness adoption deferred with the
+   test-suite evolution) - PARTIAL
+7. README component table for TUI/server/Android client - CLOSED
+8. GitHub Release step (softprops + generated notes) on mobile-v* tags -
+   CLOSED
+9. POPIA/GDPR governance section for audit src_ip/actor added to
+   security.rst - CLOSED
+10. Schema-evolution policy, retention rationale, and v-field example fixed
+    across security/operations docs - CLOSED
+11. task dev:hybrid + infra:up/down single-pod standard, live-tested -
+    CLOSED
 
 ## Verified Stable (no regressions)
 

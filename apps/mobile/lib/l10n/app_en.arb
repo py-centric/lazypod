@@ -172,5 +172,9 @@
   "pairingCleartextWarning": "Plain HTTP: the token travels unencrypted on this network. Prefer HTTPS or a VPN.",
   "builtByPyCentric": "Built by PyCentric",
   "copyrightPyCentric": "Copyright PyCentric",
-  "aboutViewTooltip": "View app information"
+  "aboutViewTooltip": "View app information",
+  "scanQr": "Scan QR",
+  "invalidPairingCode": "Unrecognised pairing code. Use manual entry or rescan.",
+  "cameraNeeded": "Camera access is required to scan. Enable it in system settings, or use manual entry.",
+  "stalePairingCode": "This code was rejected by the server. Ask the operator for a fresh one."
 }

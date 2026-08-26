@@ -34,12 +34,11 @@ capability-gated stop/start working end to end.
 - [x] Action buttons gated on `/version.capabilities`
 - [x] Wire navigation entry points (dashboard -> containers, logs route fix)
 - [x] Thread `engine` param through client actions/logs/inspect calls
-- [ ] WebSocket `/api/v1/events` server implementation (ADR-0004) - client
-      repointed at REST polling + foreground alerts as the interim; stream
-      remains the accepted end-state
+- [x] WebSocket `/api/v1/events` server implementation (ADR-0004 MVP) +
+      client StreamSocket wiring with backoff/lifecycle handling
 - [x] Signed APK release workflow (`release-mobile.yml`, signing optional)
-- [~] Container-death notification path: foreground local alerts shipped;
-      background push relay (ntfy/UnifiedPush) still open
+- [~] Container-death notification path: foreground local alerts + live
+      stream shipped; background push relay (ntfy/UnifiedPush) still open
 
 ## M3 - Security Hardening
 

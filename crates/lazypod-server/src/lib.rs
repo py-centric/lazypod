@@ -16,6 +16,7 @@ pub mod error;
 pub mod idempotency;
 pub mod metrics;
 pub mod middleware;
+pub mod pairing;
 pub mod ratelimit;
 pub mod routes;
 pub mod state;

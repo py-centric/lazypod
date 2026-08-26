@@ -61,6 +61,16 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Rotate the API credential and print the fresh pairing QR.
+    PairingQr {
+        /// Token hash file path; beats `LAZYPOD_API_TOKEN_FILE`.
+        #[arg(long = "token-file")]
+        token_file: Option<PathBuf>,
+
+        /// Address encoded into the QR; beats `LAZYPOD_PAIRING_BASE_URL`.
+        #[arg(long)]
+        base_url: Option<String>,
+    },
     /// Serve HTTP traffic (default when no subcommand is given).
     Serve {
         /// Listen address; beats `LAZYPOD_LISTEN_ADDR`.
@@ -80,6 +90,14 @@ fn main() -> Result<()> {
         return run_audit_verify(file, *json);
     }
 
+    if let Some(Command::PairingQr {
+        token_file,
+        base_url,
+    }) = &cli.command
+    {
+        return run_pairing_qr(token_file.clone(), base_url.clone());
+    }
+
     let (listen, token_file) = match &cli.command {
         Some(Command::Serve { listen, token_file }) => (listen.clone(), token_file.clone()),
         _ => (cli.listen.clone(), cli.token_file.clone()),
@@ -92,12 +110,52 @@ fn main() -> Result<()> {
     runtime.block_on(async_main(listen, token_file))
 }
 
+/// Rotate-then-display: mints a fresh credential (hash-only persistence),
+/// prints it once with its QR symbol, and notes re-pairing requirements.
+///
+/// # Errors
+/// Propagates provisioning or rendering failures.
+fn run_pairing_qr(token_file: Option<PathBuf>, base_url_override: Option<String>) -> Result<()> {
+    use std::io::Write as _;
+
+    let overrides = ConfigOverrides {
+        listen_addr: None,
+        token_file,
+    };
+    let config = ServerConfig::from_env(overrides);
+    let (_verifier, token) = AuthVerifier::load_or_initialize_with_token(&config.token_file)?;
+    let token = token.context("existing credential rotated; new code printed")?;
+
+    let effective_url = base_url_override.unwrap_or_else(|| config.pairing_base_url.clone());
+    let payload = lazypod_server::pairing::build_pairing_payload(&effective_url, &token)
+        .context("building the pairing payload")?;
+
+    let mut out = std::io::stdout().lock();
+    lazypod_server::pairing::print_pairing_display(
+        &mut out,
+        &payload,
+        &token,
+        std::env::var("COLUMNS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(80),
+    )?;
+    out.flush().context("flushing the pairing display")?;
+    // Interactive operator note; stderr keeps stdout clean for scanners.
+    let _ = writeln!(
+        std::io::stderr(),
+        "Note: previously enrolled devices must re-pair with this new code."
+    );
+    Ok(())
+}
+
 /// Offline verifier: streams the ledger through the chain checker and
 /// exits nonzero on any integrity violation.
 #[allow(clippy::print_stdout)] // the verifier is a CLI tool; stdout IS its interface
 fn run_audit_verify(file: &std::path::Path, json: bool) -> Result<()> {
-    let handle = std::fs::File::open(file)
-        .with_context(|| format!("opening audit ledger {}", file.display()))?;
+    let display = file.display().to_string();
+    let handle =
+        std::fs::File::open(file).with_context(|| format!("opening audit ledger {display}"))?;
     let reader = std::io::BufReader::new(handle);
     let report = chain::verify_chain(reader)
         .map_err(|e| anyhow::anyhow!("reading {}: {e}", file.display()))?;

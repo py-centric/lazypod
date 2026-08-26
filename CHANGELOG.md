@@ -5,6 +5,14 @@ All notable changes to Lazypod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Server: WebSocket event stream at `/api/v1/events` (ADR-0004 MVP): authoritative snapshot frames on connect and on change, 20s pings, slow-consumer close 1013
+- Server: opt-in rustls TLS termination (`LAZYPOD_TLS_CERT`/`LAZYPOD_TLS_KEY`), RFC 7807 problem+json errors, Idempotency-Key enforcement on mutations, liveness/readiness probes, SIGTERM drain, request-duration histogram, retry with full jitter on read-only engine commands (ADR-0010)
+- Mobile: live dashboard/list updates over WebSocket with reconnect backoff and lifecycle-aware socket management; real log follow mode; adaptive navigation shell (bottom bar / rail / extended rail); offline banner with cached-data fallback; container-death notifications; PyCentric attribution
+
+### Changed
+- Server error responses migrated to `application/problem+json` (`message` field deprecated in favour of `detail`)
+
 
 ### Added
 

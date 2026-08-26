@@ -171,7 +171,9 @@ class StreamSocket {
     required this.readToken,
     this.random,
     WebSocketChannelFactory? channelFactory,
-  }) : channelFactory = channelFactory ?? _defaultChannel;
+    DateTime Function()? now,
+  })  : channelFactory = channelFactory ?? _defaultChannel,
+        _now = now ?? DateTime.now;
 
   /// Resolves the bearer token sent in the handshake Authorization header.
   final Future<String?> Function() readToken;
@@ -181,6 +183,9 @@ class StreamSocket {
 
   /// Channel builder, overridable with a stub server implementation.
   final WebSocketChannelFactory channelFactory;
+
+  /// Wall clock, injectable so tests can simulate watchdog expiry.
+  final DateTime Function() _now;
 
   final _frames = StreamController<SnapshotFrame>.broadcast();
   final _states = StreamController<StreamSocketState>.broadcast();
@@ -252,7 +257,7 @@ class StreamSocket {
       return;
     }
     _channel = channel;
-    _connectedAt = DateTime.now();
+    _connectedAt = _now();
     _receivedAnyFrame = false;
 
     unawaited(
@@ -302,7 +307,7 @@ class StreamSocket {
       if (_receivedAnyFrame || connectedAt == null || _closedByUser) return;
       // Contract breach: the opening snapshot never arrived. Recycle the
       // wedged connection through the normal backoff path.
-      if (DateTime.now().difference(connectedAt) > kWatchdogInterval) {
+      if (_now().difference(connectedAt) > kWatchdogInterval) {
         _handleLoss(null);
       }
     });

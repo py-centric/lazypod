@@ -189,7 +189,7 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
 
     let audit_handle = bootstrap_audit().await?;
 
-    let auth = AuthVerifier::load_or_initialize(&config.token_file)
+    let (auth, fresh_token) = AuthVerifier::load_or_initialize_with_token(&config.token_file)
         .context("provisioning the API token credential")?;
 
     let client: Arc<dyn EngineClient> = Arc::new(LocalEngines);
@@ -205,6 +205,10 @@ async fn async_main(listen: Option<String>, token_file: Option<PathBuf>) -> Resu
             config_hash: config_hash.clone(),
         },
     ));
+
+    // First boot: surface the pairing QR on the interactive terminal
+    // (FR-001). Payload address uses the configured pairing base URL.
+    display_pairing_on_first_boot(&config, fresh_token.as_deref())?;
 
     let app = build_router(state.clone());
 
@@ -365,6 +369,28 @@ async fn serve_https(
     shutdown_tx.send_replace(true);
     while connections.join_next().await.is_some() {}
     Ok(())
+}
+
+/// First boot: surface the pairing QR on the interactive terminal (FR-001).
+/// Payload address uses the configured pairing base URL.
+///
+/// # Errors
+/// Propagates stdout write failures.
+fn display_pairing_on_first_boot(config: &ServerConfig, fresh_token: Option<&str>) -> Result<()> {
+    use std::io::Write as _;
+
+    let Some(token) = fresh_token else {
+        return Ok(());
+    };
+    let cols = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(80);
+    let payload = lazypod_server::pairing::build_pairing_payload(&config.pairing_base_url, token)
+        .context("building the pairing payload")?;
+    let mut out = std::io::stdout().lock();
+    lazypod_server::pairing::print_pairing_display(&mut out, &payload, token, cols)?;
+    out.flush().context("flushing the pairing display")
 }
 
 fn initialize_tracing() {

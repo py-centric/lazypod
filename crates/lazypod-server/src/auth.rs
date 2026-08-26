@@ -81,6 +81,16 @@ impl AuthVerifier {
     /// Fails when the hash file exists but is unreadable or empty, or when
     /// provisioning cannot write the credential files.
     pub fn load_or_initialize(token_file: &Path) -> Result<Self> {
+        Ok(Self::load_or_initialize_with_token(token_file)?.0)
+    }
+
+    /// Like [`Self::load_or_initialize`], additionally returning the
+    /// plaintext token when this call provisioned it (first boot) so the
+    /// caller can render the pairing display. Existing boots return None.
+    ///
+    /// # Errors
+    /// Same failure modes as [`Self::load_or_initialize`].
+    pub fn load_or_initialize_with_token(token_file: &Path) -> Result<(Self, Option<String>)> {
         if token_file.exists() {
             let stored = fs::read_to_string(token_file)
                 .with_context(|| format!("reading token hash file {}", token_file.display()))?;
@@ -90,12 +100,12 @@ impl AuthVerifier {
                 "token hash file {} is empty",
                 token_file.display()
             );
-            return Ok(Self { phc_hash: stored });
+            return Ok((Self { phc_hash: stored }, None));
         }
 
         let (verifier, token) = Self::initialize_at(token_file)?;
         announce_token(&token, &plaintext_sibling_path(token_file));
-        Ok(verifier)
+        Ok((verifier, Some(token)))
     }
 
     /// Construct a verifier around an externally supplied PHC string.

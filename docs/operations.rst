@@ -256,3 +256,12 @@ The 90-day rotation window balances forensic usefulness (incident lookback
 well beyond typical discovery lag) against disk ceiling (~700 MB worst case);
 longer windows require an explicit compliance driver and should adopt the
 off-host shipping path once selected.
+
+First-Boot Pairing QR
+
+On first boot the server prints the one-time pairing credential together
+with a scannable QR encoding ``LAZYPOD_PAIRING_BASE_URL`` (default: listen
+address). Operators pair by scanning with the Android app; terminals narrower
+than ~41 columns fall back to text-only output, and
+``lazypod-server pairing-qr`` re-renders on demand after rotation. Full
+validation steps live in ``specs/001-qr-pairing/quickstart.md``.

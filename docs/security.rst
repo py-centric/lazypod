@@ -191,3 +191,12 @@ days rotated, then deleted); entries are never shared off-host while the
 off-host shipping decision remains deferred. Operators should treat ledger
 files as confidential (mode 0640) and honour deletion requests by rotating
 or truncating affected segments where lawful.
+
+Pairing QR Display Discipline
+
+The pairing QR encodes the live credential and is therefore a displayable
+secret: it is rendered only to the interactive terminal surface (boot or
+``lazypod-server pairing-qr``) and never passes through the tracing or log
+pipeline (enforced by a capture-writer regression test). Rotation via
+``pairing-qr`` invalidates prior codes; operators should avoid photographing
+or screenshotted-sharing the symbol and prefer re-rendering on demand.

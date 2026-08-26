@@ -17,6 +17,9 @@ pub const ENV_LISTEN_ADDR: &str = "LAZYPOD_LISTEN_ADDR";
 /// Environment variable pointing at the persisted token hash file.
 pub const ENV_TOKEN_FILE: &str = "LAZYPOD_API_TOKEN_FILE";
 
+/// Environment variable overriding the address encoded in the pairing QR.
+pub const ENV_PAIRING_BASE_URL: &str = "LAZYPOD_PAIRING_BASE_URL";
+
 /// Fully resolved server configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerConfig {
@@ -26,6 +29,9 @@ pub struct ServerConfig {
     pub token_file: PathBuf,
     /// Container engines to operate on, in priority order.
     pub engines: Vec<String>,
+    /// Address encoded into the pairing QR when the credential is first
+    /// displayed (defaults to the listen address).
+    pub pairing_base_url: String,
 }
 
 /// Explicit CLI overrides layered above environment configuration.
@@ -54,10 +60,16 @@ impl ServerConfig {
             .or_else(|| env::var(ENV_TOKEN_FILE).ok().map(PathBuf::from))
             .unwrap_or_else(default_token_file);
 
+        let pairing_base_url = env::var(ENV_PAIRING_BASE_URL)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| format!("http://{listen_addr}"));
+
         Self {
             listen_addr,
             token_file,
             engines: detect_engines(),
+            pairing_base_url,
         }
     }
 }

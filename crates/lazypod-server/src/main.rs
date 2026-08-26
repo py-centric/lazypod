@@ -137,11 +137,11 @@ fn run_audit_verify(file: &std::path::Path, json: bool) -> Result<()> {
 async fn bootstrap_audit() -> Result<lazypod_server::audit::writer::AuditHandle> {
     // Audit pipeline: harden paths, open the ledger, wrap in FailSafe.
     let audit_cfg = AuditConfig::from_env();
+    std::fs::create_dir_all(&audit_cfg.dir)
+        .with_context(|| format!("creating audit dir {}", audit_cfg.dir.display()))?;
     audit_cfg
         .validate_hardening()
         .context("audit path hardening check failed")?;
-    std::fs::create_dir_all(&audit_cfg.dir)
-        .with_context(|| format!("creating audit dir {}", audit_cfg.dir.display()))?;
     let ledger_path = audit_cfg.dir.join("audit.jsonl");
     let policy = JsonlPolicy {
         fsync: FsyncPolicy::EveryN(audit_cfg.fsync_batch.max(1)),

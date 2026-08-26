@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/models/models.dart';
+import '../../core/pairing/pairing_payload.dart';
 import '../../l10n/l10n.dart';
+import 'qr_scan_view.dart';
 
 /// Pairing form: server URL + bearer token.
 ///
@@ -16,6 +18,7 @@ class PairingScreen extends StatefulWidget {
     required this.auth,
     this.onSuccess,
     this.verifyOverride,
+    this.scannerBuilder,
   });
 
   final AuthState auth;
@@ -28,6 +31,10 @@ class PairingScreen extends StatefulWidget {
   final Future<ServerVersion> Function(Uri baseUri, String token)?
       verifyOverride;
 
+  /// Test seam forwarded to [QrScanView]; see that class.
+  final Widget Function(BuildContext, void Function(String raw))?
+      scannerBuilder;
+
   @override
   State<PairingScreen> createState() => _PairingScreenState();
 }
@@ -38,6 +45,7 @@ class _PairingScreenState extends State<PairingScreen> {
   late final TextEditingController _tokenController;
   bool _obscureToken = true;
   bool _verifying = false;
+  String? _invalidScanMessage;
   String? _errorMessage;
 
   @override
@@ -59,6 +67,25 @@ class _PairingScreenState extends State<PairingScreen> {
       return context.l10n.pairingErrorInvalidUrl;
     }
     return null;
+  }
+
+  /// Opens the scanner (or its injected stand-in) and applies a decoded
+  /// payload: fields fill, verification runs automatically (US1).
+  Future<void> _scanQr() async {
+    setState(() => _invalidScanMessage = null);
+    final result = await Navigator.of(context).push<PairingPayload>(
+      MaterialPageRoute<PairingPayload>(
+        builder: (_) => QrScanView(
+          onPayload: (payload) => Navigator.of(context).pop(payload),
+          scannerBuilder: widget.scannerBuilder,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (result == null) return; // abandoned scan: typed values survive (US2)
+    _urlController.text = result.baseUrl;
+    _tokenController.text = result.apiToken;
+    await _submit();
   }
 
   String? _validateToken(String? value) {
@@ -89,6 +116,7 @@ class _PairingScreenState extends State<PairingScreen> {
     setState(() {
       _verifying = true;
       _errorMessage = null;
+      _invalidScanMessage = null;
     });
 
     try {
@@ -183,6 +211,24 @@ class _PairingScreenState extends State<PairingScreen> {
                         ),
                         validator: _validateToken,
                       ),
+                      const SizedBox(height: 24),
+                      OutlinedButton.icon(
+                        onPressed: _verifying ? null : _scanQr,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: Text(l10n.scanQr),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                      ),
+                      if (_invalidScanMessage != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _invalidScanMessage!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                       FilledButton(
                         onPressed: _verifying ? null : _submit,

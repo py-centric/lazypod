@@ -675,6 +675,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View app information'**
   String get aboutViewTooltip;
+
+  /// No description provided for @scanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR'**
+  String get scanQr;
+
+  /// No description provided for @invalidPairingCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Unrecognised pairing code. Use manual entry or rescan.'**
+  String get invalidPairingCode;
+
+  /// No description provided for @cameraNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera access is required to scan. Enable it in system settings, or use manual entry.'**
+  String get cameraNeeded;
+
+  /// No description provided for @stalePairingCode.
+  ///
+  /// In en, this message translates to:
+  /// **'This code was rejected by the server. Ask the operator for a fresh one.'**
+  String get stalePairingCode;
 }
 
 class _AppLocalizationsDelegate

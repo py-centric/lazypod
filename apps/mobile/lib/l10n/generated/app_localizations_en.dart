@@ -330,4 +330,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutViewTooltip => 'View app information';
+
+  @override
+  String get scanQr => 'Scan QR';
+
+  @override
+  String get invalidPairingCode =>
+      'Unrecognised pairing code. Use manual entry or rescan.';
+
+  @override
+  String get cameraNeeded =>
+      'Camera access is required to scan. Enable it in system settings, or use manual entry.';
+
+  @override
+  String get stalePairingCode =>
+      'This code was rejected by the server. Ask the operator for a fresh one.';
 }

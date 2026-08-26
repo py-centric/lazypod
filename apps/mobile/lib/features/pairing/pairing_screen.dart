@@ -85,7 +85,7 @@ class _PairingScreenState extends State<PairingScreen> {
     if (result == null) return; // abandoned scan: typed values survive (US2)
     _urlController.text = result.baseUrl;
     _tokenController.text = result.apiToken;
-    await _submit();
+    await _submit(scanned: true);
   }
 
   String? _validateToken(String? value) {
@@ -107,7 +107,7 @@ class _PairingScreenState extends State<PairingScreen> {
     return client.version();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool scanned = false}) async {
     final l10n = context.l10n;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final uri = AuthState.tryParseServerUrl(_urlController.text)!;
@@ -141,7 +141,12 @@ class _PairingScreenState extends State<PairingScreen> {
       // to AuthState.pair() and redirects to /dashboard automatically.
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = l10n.pairingFailed(error.toString()));
+      // Scanned stale codes get purpose-built copy (T020): the code decoded
+      // fine but the server rejected it, typically after rotation.
+      final message = scanned && error is AuthFailure
+          ? l10n.stalePairingCode
+          : l10n.pairingFailed(error.toString());
+      setState(() => _errorMessage = message);
     } finally {
       if (mounted) setState(() => _verifying = false);
     }

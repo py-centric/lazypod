@@ -28,7 +28,7 @@ class _LogsApi implements ApiClient {
 
 Future<void> _pumpViewer(
   WidgetTester tester,
-  _LogsApi api, {
+  ApiClient api, {
   bool disableAnimations = false,
 }) async {
   await tester.pumpWidget(
@@ -145,4 +145,49 @@ void main() {
     final position = tester.state<ScrollableState>(scrollableFinder).position;
     expect(position.pixels, position.maxScrollExtent);
   });
+
+  testWidgets('follow keeps appending once output exceeds the tail window',
+      (tester) async {
+    // Regression: naive count-offset dedupe froze the view when total
+    // output grew beyond the fixed fetch window, because every poll
+    // returned exactly `tail` lines and nothing ever looked "fresh".
+    var total = List<String>.generate(250, (i) => 'chatty-${i + 1}');
+    final api = _TailAwareApi(total);
+    await _pumpViewer(tester, api);
+
+    // Initial load fetched the last 200 of 250; bottom-pinned view shows
+    // the newest row.
+    expect(find.text('chatty-250'), findsOneWidget);
+
+    // Chatty container emits 60 more lines.
+    total = [...total, ...List.generate(60, (i) => 'chatty-${251 + i}')];
+    api.total = total;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('chatty-310'), findsOneWidget,
+        reason: 'newest line must appear while following');
+    expect(api.logsCalls, greaterThanOrEqualTo(2),
+        reason: 'follow tick fetched an enlarged overlap window');
+  });
+}
+
+/// ApiClient double that honours the requested tail window like the real
+/// engine CLI does, so suffix-alignment dedupe can be exercised.
+class _TailAwareApi implements ApiClient {
+  _TailAwareApi(this.total);
+
+  List<String> total;
+  int logsCalls = 0;
+
+  @override
+  Future<LogPage> logs(String id, {String? engine, int tail = 200}) async {
+    logsCalls += 1;
+    final window =
+        total.length > tail ? total.sublist(total.length - tail) : total;
+    return LogPage(logs: window);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

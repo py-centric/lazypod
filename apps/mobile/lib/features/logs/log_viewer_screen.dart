@@ -117,20 +117,42 @@ class _LogViewerScreenState extends ConsumerState<LogViewerScreen>
     }
   }
 
-  /// One follow-mode refresh: fetches the tail window and appends only the
-  /// lines beyond the count already shown (count-offset dedupe).
+  /// One follow-mode refresh: fetches a window sized to overlap the buffer
+  /// and appends only lines after the last known line (suffix alignment).
+  ///
+  /// A fixed-size tail cannot be count-deduped: once total output exceeds
+  /// the window, every fetch is exactly `tail` long and naive offsets would
+  /// freeze the view on chatty containers. We therefore request a window
+  /// one batch larger than the buffer, locate the previous last line, and
+  /// append whatever follows it; a missing anchor means rotation/truncation
+  /// and the buffer is replaced wholesale.
   Future<void> _pollTick() async {
     if (_pollInFlight || !mounted || !_shouldPoll) return;
     _pollInFlight = true;
     try {
+      const pollBatch = 50;
+      final requestedTail =
+          (_lines.isEmpty ? defaultTail : _lines.length + pollBatch)
+              .clamp(defaultTail, maxBufferedLines + pollBatch);
       final page = await ref
           .read(apiClientProvider)
-          .logs(widget.containerId, engine: widget.engine, tail: defaultTail);
+          .logs(widget.containerId, engine: widget.engine,
+                tail: requestedTail);
       if (!mounted) return;
       final fresh = page.logs;
-      final addition = fresh.length <= _lines.length
-          ? const <String>[]
-          : fresh.sublist(_lines.length);
+      List<String> addition;
+      if (_lines.isEmpty) {
+        addition = fresh;
+      } else {
+        final anchor = _lines.last;
+        final idx = fresh.lastIndexOf(anchor);
+        if (idx < 0) {
+          // Anchor gone: log rotated or was truncated server-side.
+          addition = fresh;
+        } else {
+          addition = fresh.sublist(idx + 1);
+        }
+      }
       if (addition.isEmpty) return;
       setState(() {
         var merged = [..._lines, ...addition];

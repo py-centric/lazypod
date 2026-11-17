@@ -54,6 +54,7 @@ pub enum AuditError {
 }
 
 /// Async sink contract implemented by every audit backend.
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait AuditSink: Send + Sync {
     /// Persist one record; implementations stamp chain fields.

@@ -81,6 +81,61 @@ impl EngineView {
     }
 }
 
+/// Active sort column in the unified btop/btm resource dashboard.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DashboardSort {
+    Name,
+    Status,
+    #[default]
+    Cpu,
+    Memory,
+    Network,
+    Block,
+    Pids,
+    Volumes,
+}
+
+impl DashboardSort {
+    /// Cycle to the next primary sort column.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::Cpu => Self::Memory,
+            Self::Memory => Self::Network,
+            Self::Network => Self::Block,
+            Self::Block => Self::Pids,
+            Self::Pids => Self::Name,
+            Self::Name => Self::Status,
+            Self::Status => Self::Volumes,
+            Self::Volumes => Self::Cpu,
+        }
+    }
+
+    /// Whether this column defaults to descending (highest-first) when newly selected.
+    #[must_use]
+    pub fn default_desc(self) -> bool {
+        matches!(
+            self,
+            Self::Cpu | Self::Memory | Self::Network | Self::Block | Self::Pids
+        )
+    }
+
+    /// Short display label for the dashboard header.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Name => "NAME",
+            Self::Status => "STATUS",
+            Self::Cpu => "CPU%",
+            Self::Memory => "MEM",
+            Self::Network => "NET",
+            Self::Block => "BLOCK",
+            Self::Pids => "PIDS",
+            Self::Volumes => "VOL",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

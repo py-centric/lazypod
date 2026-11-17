@@ -23,7 +23,6 @@
 
 use std::time::Duration;
 
-use anyhow::Context;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::response::Response;
@@ -31,14 +30,14 @@ use axum::routing::get;
 use axum::Router;
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
-use lazypod_core::command::{self, SnapshotData};
+use lazypod_core::command::SnapshotData;
 use lazypod_core::models::{Container, Image, Network, Pod, Volume};
 use serde::Serialize;
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{broadcast, mpsc};
 
 use crate::state::AppState;
 
-use super::support::ENGINE_CALL_TIMEOUT;
+use super::ws_refresh::fetch_payload;
 
 /// Environment variable overriding the snapshot refresh period (seconds).
 pub const ENV_REFRESH_INTERVAL_SECS: &str = "LAZYPOD_REFRESH_INTERVAL_SECS";
@@ -382,139 +381,8 @@ async fn stream_loop(
     }
 }
 
-/// Fetch one snapshot through the engine-call timeout budget and return
-/// its canonical payload JSON.
-async fn fetch_payload(state: &AppState) -> anyhow::Result<String> {
-    let future = command::snapshot(state.ctx());
-    let (data, partial_errors) = tokio::time::timeout(ENGINE_CALL_TIMEOUT, future)
-        .await
-        .context("snapshot refresh exceeded its time budget")??;
-    serialize_payload(&data, &partial_errors).context("serializing the canonical snapshot payload")
-}
-
-/// Spawn the ADR-0004 snapshot refresh loop.
-///
-/// Every `period`, a fresh snapshot is fetched and compared against the
-/// previously published payload; on an actual change the canonical JSON is
-/// broadcast on the state's event hub. The first tick fires immediately so
-/// the hub seeds without waiting one full period. Missed ticks are skipped
-/// (never burst-replayed) after slow engine rounds. Resolves when the
-/// shutdown watch flips to `true` or its sender is dropped.
-///
-/// # Panics
-/// Panics when `period` is zero: `tokio`'s interval rejects zero periods
-/// and a zero poll rate is always a caller bug.
-#[must_use]
-pub fn spawn_refresh_loop(
-    state: AppState,
-    period: Duration,
-    mut shutdown: watch::Receiver<bool>,
-) -> tokio::task::JoinHandle<()> {
-    assert!(period > Duration::ZERO, "refresh period must be positive");
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(period);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut previous: Option<String> = None;
-        loop {
-            tokio::select! {
-                _ = shutdown.changed() => break,
-                _ = ticker.tick() => {
-                    match fetch_payload(&state).await {
-                        Ok(payload) => {
-                            if previous.as_deref() == Some(payload.as_str()) {
-                                continue;
-                            }
-                            // Publishing with no subscriber connected is a
-                            // harmless no-op: connecting clients fetch their
-                            // own authoritative bootstrap frame regardless.
-                            let _broadcast = state.event_hub().send(payload.clone());
-                            previous = Some(payload);
-                        }
-                        Err(error) => {
-                            tracing::warn!(error = %error, "event stream refresh failed");
-                        }
-                    }
-                }
-            }
-        }
-        tracing::debug!("snapshot refresh loop stopped");
-    })
-}
+pub use super::ws_refresh::spawn_refresh_loop;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::{DateTime, TimeZone};
-
-    fn fixture_data(generated_at: DateTime<Utc>) -> SnapshotData {
-        SnapshotData {
-            running: Vec::new(),
-            stopped: Vec::new(),
-            images: Vec::new(),
-            volumes: Vec::new(),
-            networks: Vec::new(),
-            pods: Vec::new(),
-            generated_at,
-        }
-    }
-
-    #[test]
-    fn test_payload_serialization_is_stable_across_generated_at() {
-        let early = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-        let late = Utc.with_ymd_and_hms(2027, 6, 15, 12, 30, 0).unwrap();
-        let first = serialize_payload(&fixture_data(early), &[]).expect("serialize");
-        let second = serialize_payload(&fixture_data(late), &[]).expect("serialize");
-        assert_eq!(first, second, "generated_at must not leak into dedup key");
-    }
-
-    #[test]
-    fn test_payload_serialization_exposes_partial_errors() {
-        let data = fixture_data(Utc::now());
-        let payload = serialize_payload(&data, &["Images: boom".to_owned()]).expect("serialize");
-        let parsed: serde_json::Value = serde_json::from_str(&payload).expect("json");
-        assert_eq!(
-            parsed["partial_errors"],
-            serde_json::json!(["Images: boom"])
-        );
-        assert_eq!(parsed["running"], serde_json::json!([]));
-    }
-
-    #[test]
-    fn test_snapshot_frame_wraps_payload_with_type_and_timestamp() {
-        let payload = serialize_payload(&fixture_data(Utc::now()), &[]).expect("serialize");
-        let frame = wrap_snapshot_frame(&payload).expect("valid json wraps");
-        let parsed: serde_json::Value = serde_json::from_str(&frame).expect("frame json");
-        assert_eq!(parsed["type"], SNAPSHOT_FRAME_TYPE);
-        assert!(parsed["generated_at"].is_string(), "timestamp required");
-        assert_eq!(parsed["data"]["running"], serde_json::json!([]));
-    }
-
-    #[test]
-    fn test_snapshot_frame_rejects_invalid_payload_json() {
-        assert!(wrap_snapshot_frame("not json").is_none());
-    }
-
-    #[test]
-    fn test_parse_refresh_interval_accepts_positive_seconds_only() {
-        assert_eq!(
-            parse_refresh_interval_secs("10"),
-            Some(Duration::from_secs(10))
-        );
-        assert_eq!(
-            parse_refresh_interval_secs(" 1 "),
-            Some(Duration::from_secs(1))
-        );
-        assert_eq!(parse_refresh_interval_secs(""), None);
-        assert_eq!(parse_refresh_interval_secs("abc"), None);
-        assert_eq!(parse_refresh_interval_secs("0"), None);
-        assert_eq!(parse_refresh_interval_secs("-3"), None);
-    }
-
-    #[test]
-    fn test_default_refresh_interval_matches_constitutional_default() {
-        assert_eq!(
-            Duration::from_secs(DEFAULT_REFRESH_INTERVAL_SECS),
-            Duration::from_secs(10)
-        );
-    }
-}
+#[path = "ws_tests.rs"]
+mod tests;

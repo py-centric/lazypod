@@ -83,6 +83,8 @@ pub fn trigger_refresh_data(app: &mut App) {
                 volumes: data.volumes,
                 networks: data.networks,
                 pods: data.pods,
+                pod_groups: data.pod_groups,
+                ungrouped_containers: data.ungrouped_containers,
             },
         );
     });

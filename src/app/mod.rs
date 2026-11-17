@@ -2,24 +2,24 @@ pub mod dispatcher;
 pub mod forms;
 pub mod input;
 pub mod mouse;
+mod reducer;
+mod runner;
 pub mod state;
+pub mod stats_dispatcher;
 #[cfg(test)]
 mod tests;
 
-use anyhow::Result;
 use ratatui::widgets::ListState;
-use ratatui::{backend::Backend, Terminal};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use crate::action::Action;
-use crate::events::EventHandler;
-use crate::ui;
 pub use forms::*;
 use lazypod_core::engine::{EngineClient, LocalEngines};
-use lazypod_core::event::CoreEvent;
+use lazypod_core::models::ResourceStatsSnapshot;
 use lazypod_core::{Container, Image, Network, Pod, Volume};
-pub use state::{EngineView, PendingAction, Tab};
+pub use state::{DashboardSort, EngineView, PendingAction, Tab};
 
 /// Central application state holding resource inventories, form states, and UI navigation indices.
 #[allow(clippy::struct_excessive_bools)]
@@ -63,6 +63,16 @@ pub struct App {
     pub filter_dangling_images: bool,
     pub tag_image_form: Option<TagImageForm>,
     pub image_history: Vec<String>,
+    pub show_dashboard: bool,
+    pub stats_snapshot: ResourceStatsSnapshot,
+    pub host_cpu_history: Vec<u64>,
+    pub dashboard_scroll: usize,
+    pub collapsed_pods: HashSet<String>,
+    pub stats_tick_counter: u8,
+    pub is_filtering: bool,
+    pub filter_query: String,
+    pub dashboard_sort: DashboardSort,
+    pub dashboard_sort_desc: bool,
 }
 
 impl Default for App {
@@ -134,7 +144,28 @@ impl App {
             filter_dangling_images: false,
             tag_image_form: None,
             image_history: Vec::new(),
+            show_dashboard: false,
+            stats_snapshot: ResourceStatsSnapshot::default(),
+            host_cpu_history: Vec::new(),
+            dashboard_scroll: 0,
+            collapsed_pods: HashSet::new(),
+            stats_tick_counter: 0,
+            is_filtering: false,
+            filter_query: String::new(),
+            dashboard_sort: DashboardSort::default(),
+            dashboard_sort_desc: true,
         }
+    }
+
+    /// Select a dashboard sort column, or reverse direction if already active.
+    pub fn set_or_toggle_dashboard_sort(&mut self, col: DashboardSort) {
+        if self.dashboard_sort == col {
+            self.dashboard_sort_desc = !self.dashboard_sort_desc;
+        } else {
+            self.dashboard_sort = col;
+            self.dashboard_sort_desc = col.default_desc();
+        }
+        self.dashboard_scroll = 0;
     }
 
     /// Get filtered list of images based on `filter_dangling_images` toggle.
@@ -288,162 +319,5 @@ impl App {
     pub fn propagate_error(&mut self, message: String) {
         tracing::warn!("Runtime error: {message}");
         self.status_message = Some(message);
-    }
-
-    /// Execute the primary interactive run loop.
-    ///
-    /// # Errors
-    /// Returns an error if terminal rendering or raw mode setup fails.
-    pub async fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> Result<()> {
-        let mut events = EventHandler::new(250);
-        self.action_tx = Some(events.sender.clone());
-
-        dispatcher::trigger_refresh_data(self);
-
-        while !self.should_quit {
-            terminal.draw(|f| ui::draw(f, self))?;
-
-            if let Some(action) = events.next().await {
-                if action == Action::Redraw {
-                    // Reset the buffer diff state so the next draw re-emits
-                    // every cell instead of only changes.
-                    terminal.clear()?;
-                } else {
-                    self.update(action);
-                }
-            }
-
-            if let Some((engine, cmd)) = self.pending_exec.take() {
-                drop(events);
-                self.action_tx = None;
-
-                crossterm::terminal::disable_raw_mode()?;
-                crossterm::execute!(
-                    std::io::stdout(),
-                    crossterm::terminal::LeaveAlternateScreen,
-                    crossterm::event::DisableMouseCapture
-                )?;
-
-                let mut args = vec!["exec".to_string(), "-it".to_string(), cmd];
-                let custom_cmd = self
-                    .exec_form
-                    .take()
-                    .map_or_else(|| "/bin/sh".to_string(), |f| f.command);
-
-                let custom_args =
-                    shlex::split(&custom_cmd).unwrap_or_else(|| vec!["/bin/sh".to_string()]);
-                if custom_args.is_empty() {
-                    args.push("/bin/sh".to_string());
-                } else {
-                    args.extend(custom_args);
-                }
-
-                let mut child = std::process::Command::new(engine).args(&args).spawn()?;
-                let _ = child.wait()?;
-
-                crossterm::terminal::enable_raw_mode()?;
-                crossterm::execute!(
-                    std::io::stdout(),
-                    crossterm::terminal::EnterAlternateScreen,
-                    crossterm::event::EnableMouseCapture
-                )?;
-                terminal.clear()?;
-
-                events = EventHandler::new(250);
-                self.action_tx = Some(events.sender.clone());
-                dispatcher::trigger_refresh_data(self);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Process an Action message from the event channel.
-    pub fn update(&mut self, action: Action) {
-        match action {
-            Action::Quit => {
-                self.should_quit = true;
-            }
-            // Redraw is intercepted in `run` (it needs terminal access).
-            Action::Tick | Action::Redraw => (),
-            Action::Core(CoreEvent::Snapshot {
-                running,
-                stopped,
-                images,
-                volumes,
-                networks,
-                pods,
-                ..
-            }) => {
-                self.running = running;
-                self.stopped = stopped;
-                self.images = images;
-                self.volumes = volumes;
-                self.networks = networks;
-                self.pods = pods;
-                self.running_index =
-                    std::cmp::min(self.running_index, self.running.len().saturating_sub(1));
-                self.stopped_index =
-                    std::cmp::min(self.stopped_index, self.stopped.len().saturating_sub(1));
-                self.images_index =
-                    std::cmp::min(self.images_index, self.images.len().saturating_sub(1));
-                self.volumes_index =
-                    std::cmp::min(self.volumes_index, self.volumes.len().saturating_sub(1));
-                self.networks_index =
-                    std::cmp::min(self.networks_index, self.networks.len().saturating_sub(1));
-                self.pods_index = std::cmp::min(self.pods_index, self.pods.len().saturating_sub(1));
-
-                self.load_current_index();
-                dispatcher::trigger_fetch_logs(self);
-            }
-            Action::Core(CoreEvent::LogsRefreshed { logs }) => {
-                self.container_logs = logs;
-                if self.logs_focused && self.container_logs.is_empty() {
-                    self.logs_state.select(None);
-                } else if self.logs_focused {
-                    let max = self.container_logs.len().saturating_sub(1);
-                    if let Some(sel) = self.logs_state.selected() {
-                        self.logs_state.select(Some(std::cmp::min(sel, max)));
-                    } else {
-                        self.logs_state.select(Some(max));
-                    }
-                } else {
-                    self.logs_state.select(None);
-                }
-            }
-            Action::Core(CoreEvent::SearchResults { results }) => {
-                if let Some(form) = &mut self.search_image_form {
-                    form.results = results;
-                    form.selected = 0;
-                    form.is_searching = false;
-                }
-            }
-            Action::Core(CoreEvent::InspectResult { output }) => {
-                self.inspect_popup = Some(output);
-                self.inspect_scroll = 0;
-            }
-            Action::Core(CoreEvent::ImageHistoryRefreshed { history }) => {
-                self.image_history = history;
-            }
-            Action::Core(CoreEvent::PruneComplete { message }) => {
-                self.status_message = Some(message);
-                dispatcher::trigger_refresh_data(self);
-            }
-            Action::Core(CoreEvent::PullComplete) => {
-                self.is_pulling = false;
-                self.direct_pull_form = None;
-                self.search_image_form = None;
-                dispatcher::trigger_refresh_data(self);
-            }
-            Action::Core(CoreEvent::ActionComplete) => {
-                self.status_message = None;
-                dispatcher::trigger_refresh_data(self);
-            }
-            Action::Core(CoreEvent::Error { message }) => {
-                self.propagate_error(message);
-            }
-            Action::Key(k) => input::handle_key(self, k),
-            Action::Mouse(m) => mouse::handle_mouse(self, m),
-        }
     }
 }

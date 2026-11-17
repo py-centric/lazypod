@@ -26,9 +26,11 @@ pub mod actions;
 pub mod health;
 pub mod pagination;
 pub mod resources;
+pub mod stats;
 pub mod support;
 pub mod validators;
 pub mod ws;
+pub mod ws_refresh;
 
 pub use resources::SnapshotResponse;
 
@@ -63,7 +65,9 @@ fn capabilities() -> Vec<&'static str> {
 /// Compose the API v1 route table, merging mutation routes only when the
 /// `actions` feature is compiled in.
 fn api_routes() -> Router<AppState> {
-    let base = resources::api_routes().merge(ws::router());
+    let base = resources::api_routes()
+        .merge(stats::router())
+        .merge(ws::router());
 
     #[cfg(feature = "actions")]
     let base = base.merge(actions::action_routes());

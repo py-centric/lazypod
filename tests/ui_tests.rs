@@ -371,3 +371,49 @@ fn test_ui_draw_prune_confirmation_popups() {
     let content_all = format!("{:?}", terminal.backend().buffer());
     assert!(content_all.contains("prune ALL unused images"));
 }
+
+#[test]
+fn test_ui_draw_btop_dashboard_and_filter() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = Terminal::new(backend).expect("Failed to create test terminal");
+    let mut app = App::new();
+    app.show_dashboard = true;
+    app.host_cpu_history = vec![25, 40, 55];
+    app.stats_snapshot = lazypod_core::models::ResourceStatsSnapshot {
+        host: lazypod_core::models::HostMetrics {
+            cpu_percent: 55.0,
+            cpu_cores: 2,
+            per_core_cpu: vec![40.0, 70.0],
+            load_avg_1m: 0.42,
+            mem_total_bytes: 8 * 1024 * 1024 * 1024,
+            mem_used_bytes: 4 * 1024 * 1024 * 1024,
+            ..lazypod_core::models::HostMetrics::default()
+        },
+        pods: vec![lazypod_core::models::PodStats {
+            pod_id: "p1".into(),
+            pod_name: "web-stack".into(),
+            engine: "podman".into(),
+            status: "Running".into(),
+            cpu_percent: 12.5,
+            mem_used_bytes: 128 * 1024 * 1024,
+            volumes: vec!["pgdata".into()],
+            containers: vec![lazypod_core::models::ContainerStats {
+                name: "api-srv".into(),
+                status: "running".into(),
+                cpu_percent: 12.5,
+                ..lazypod_core::models::ContainerStats::default()
+            }],
+            ..lazypod_core::models::PodStats::default()
+        }],
+        ..lazypod_core::models::ResourceStatsSnapshot::default()
+    };
+
+    terminal
+        .draw(|f| ui::draw(f, &mut app))
+        .expect("Failed to draw btop dashboard");
+    let content = format!("{:?}", terminal.backend().buffer());
+    assert!(content.contains("Host CPU (2 cores)"));
+    assert!(content.contains("web-stack"));
+    assert!(content.contains("api-srv"));
+    assert!(content.contains("pgdata"));
+}

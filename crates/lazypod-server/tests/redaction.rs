@@ -56,7 +56,7 @@ impl EngineClient for SecretEngine {
         _tail: usize,
     ) -> anyhow::Result<Vec<String>> {
         Ok(vec![
-            format!("boot ok"),
+            "boot ok".to_string(),
             format!("dsn={DB_URL}"),
             format!("deploy token {GITHUB_TOKEN} accepted"),
             format!("user password set to {INLINE_PASSWORD}"),

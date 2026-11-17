@@ -170,6 +170,11 @@ tasks:
     cmds:
       - '{{.CARGO_BIN}} test --workspace --verbose'
 
+  test:fast:
+    desc: Run unit and integration tests across the whole workspace
+    cmds:
+      - task: test
+
   lint:
     desc: Run Clippy static analysis with strict pedantic checks across the workspace
     cmds:

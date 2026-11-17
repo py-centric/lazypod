@@ -6,7 +6,7 @@
 use anyhow::Result;
 use chrono::Utc;
 
-use crate::models::{Container, Image, Network, Pod, Volume};
+use crate::models::{build_pod_groups, Container, Image, Network, Pod, PodGroup, Volume};
 
 use super::CommandCtx;
 
@@ -19,6 +19,8 @@ pub struct SnapshotData {
     pub volumes: Vec<Volume>,
     pub networks: Vec<Network>,
     pub pods: Vec<Pod>,
+    pub pod_groups: Vec<PodGroup>,
+    pub ungrouped_containers: Vec<Container>,
     pub generated_at: chrono::DateTime<Utc>,
 }
 
@@ -47,12 +49,12 @@ pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
     let mut partial_errors = Vec::new();
 
     let containers = flatten(containers_res, "Containers", &mut partial_errors);
-    let running = containers
+    let running: Vec<Container> = containers
         .iter()
         .filter(|x| x.is_running())
         .cloned()
         .collect();
-    let stopped = containers
+    let stopped: Vec<Container> = containers
         .iter()
         .filter(|x| !x.is_running())
         .cloned()
@@ -63,6 +65,9 @@ pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
     let networks = flatten(networks_res, "Networks", &mut partial_errors);
     let pods = flatten(pods_res, "Pods", &mut partial_errors);
 
+    let all_containers: Vec<Container> = running.iter().chain(stopped.iter()).cloned().collect();
+    let (pod_groups, ungrouped_containers) = build_pod_groups(pods.clone(), all_containers);
+
     Ok((
         SnapshotData {
             running,
@@ -71,6 +76,8 @@ pub async fn snapshot(ctx: &CommandCtx) -> Result<(SnapshotData, Vec<String>)> {
             volumes,
             networks,
             pods,
+            pod_groups,
+            ungrouped_containers,
             generated_at: Utc::now(),
         },
         partial_errors,

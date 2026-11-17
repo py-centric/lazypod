@@ -137,10 +137,96 @@ pub(super) fn handle_logs_focused_keys(app: &mut App, code: KeyCode) {
     }
 }
 
+pub(super) fn handle_filter_keys(app: &mut App, code: KeyCode) {
+    match code {
+        KeyCode::Esc => {
+            app.filter_query.clear();
+            app.is_filtering = false;
+        }
+        KeyCode::Enter => {
+            app.is_filtering = false;
+        }
+        KeyCode::Backspace => {
+            app.filter_query.pop();
+        }
+        KeyCode::Char(c) => {
+            app.filter_query.push(c);
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn handle_dashboard_keys(app: &mut App, code: KeyCode) {
+    match code {
+        KeyCode::Char('q') => app.should_quit = true,
+        KeyCode::Char('b' | 'B') | KeyCode::Esc => {
+            app.show_dashboard = false;
+        }
+        KeyCode::Char('r' | 'R') => {
+            crate::app::stats_dispatcher::trigger_refresh_stats(app);
+        }
+        KeyCode::Char('s' | 'S') => {
+            let next = app.dashboard_sort.next();
+            app.set_or_toggle_dashboard_sort(next);
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.dashboard_scroll = app.dashboard_scroll.saturating_sub(1);
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            let max = dashboard_row_count(app).saturating_sub(1);
+            if app.dashboard_scroll < max {
+                app.dashboard_scroll += 1;
+            }
+        }
+        KeyCode::Enter | KeyCode::Char(' ') => {
+            if let Some(pod_id) = selected_dashboard_pod_id(app) {
+                if !app.collapsed_pods.remove(&pod_id) {
+                    app.collapsed_pods.insert(pod_id);
+                }
+            }
+        }
+        KeyCode::Char('?') => app.show_help_tooltip = true,
+        _ => {}
+    }
+}
+
+pub(crate) fn dashboard_row_count(app: &App) -> usize {
+    let mut count = 0usize;
+    for pod in &app.stats_snapshot.pods {
+        count += 1;
+        if !app.collapsed_pods.contains(&pod.pod_id) {
+            count += pod.containers.len();
+        }
+    }
+    if !app.stats_snapshot.ungrouped_containers.is_empty() {
+        count += 1 + app.stats_snapshot.ungrouped_containers.len();
+    }
+    count
+}
+
+pub(crate) fn selected_dashboard_pod_id(app: &App) -> Option<String> {
+    let mut row_idx = 0usize;
+    for pod in &app.stats_snapshot.pods {
+        if row_idx == app.dashboard_scroll {
+            return Some(pod.pod_id.clone());
+        }
+        row_idx += 1;
+        if !app.collapsed_pods.contains(&pod.pod_id) {
+            row_idx += pod.containers.len();
+        }
+    }
+    None
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn handle_main_keys(app: &mut App, code: KeyCode) {
     match code {
         KeyCode::Char('q') => app.should_quit = true,
+        KeyCode::Char('b' | 'B') => {
+            app.show_dashboard = true;
+            app.dashboard_scroll = 0;
+            crate::app::stats_dispatcher::trigger_refresh_stats(app);
+        }
         KeyCode::Tab => {
             if app.logs_focused {
                 app.logs_focused = false;
@@ -201,6 +287,13 @@ pub(super) fn handle_main_keys(app: &mut App, code: KeyCode) {
         KeyCode::Char('/') => {
             if matches!(app.active_tab, Tab::Images) {
                 app.search_image_form = Some(SearchImageForm::default());
+            } else {
+                app.is_filtering = true;
+            }
+        }
+        KeyCode::Esc => {
+            if !app.filter_query.is_empty() {
+                app.filter_query.clear();
             }
         }
         KeyCode::Char('p') => {

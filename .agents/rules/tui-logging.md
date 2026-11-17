@@ -1,7 +1,7 @@
 ---
 description: "Guidelines for diagnostic logging in TUI applications"
-globs: ["src/**/*.rs"]
-always_on: true
+trigger: always_on
+globs: "src/**/*.rs"
 ---
 
 # TUI Diagnostic Logging Standard

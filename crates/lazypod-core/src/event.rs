@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
+use crate::models::{Container, Image, Network, Pod, PodGroup, SearchResult, Volume};
 
 /// Serializable, transport-agnostic event emitted by core operations.
 ///
@@ -21,6 +21,14 @@ pub enum CoreEvent {
         volumes: Vec<Volume>,
         networks: Vec<Network>,
         pods: Vec<Pod>,
+        /// Pre-grouped pod + container view. Defaults to empty so older TUI
+        /// builds that do not read this field continue to work without changes.
+        #[serde(default)]
+        pod_groups: Vec<PodGroup>,
+        /// Containers that do not belong to any pod. Defaults to empty for the
+        /// same forward-compatibility reason as `pod_groups`.
+        #[serde(default)]
+        ungrouped_containers: Vec<Container>,
         /// Instant at which the snapshot was generated.
         generated_at: DateTime<Utc>,
     },
@@ -79,11 +87,71 @@ mod tests {
             volumes: vec![],
             networks: vec![],
             pods: vec![],
+            pod_groups: vec![],
+            ungrouped_containers: vec![],
             generated_at: Utc::now(),
         };
         let json = serde_json::to_string(&event).expect("serialize");
         assert!(json.contains(r#""type":"snapshot""#));
         let back: CoreEvent = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, event);
+    }
+
+    #[test]
+    fn test_snapshot_new_fields_serialize_as_empty_arrays() {
+        let event = CoreEvent::Snapshot {
+            running: vec![],
+            stopped: vec![],
+            images: vec![],
+            volumes: vec![],
+            networks: vec![],
+            pods: vec![],
+            pod_groups: vec![],
+            ungrouped_containers: vec![],
+            generated_at: Utc::now(),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(
+            json.contains(r#""pod_groups":[]"#),
+            "missing pod_groups in: {json}"
+        );
+        assert!(
+            json.contains(r#""ungrouped_containers":[]"#),
+            "missing ungrouped_containers in: {json}"
+        );
+    }
+
+    #[test]
+    fn test_snapshot_new_fields_default_when_absent() {
+        // A JSON payload without pod_groups / ungrouped_containers (old format)
+        // must deserialize successfully with both fields defaulting to empty vecs.
+        let json = r#"{
+            "type": "snapshot",
+            "running": [],
+            "stopped": [],
+            "images": [],
+            "volumes": [],
+            "networks": [],
+            "pods": [],
+            "generated_at": "2026-01-01T00:00:00Z"
+        }"#;
+        let event: CoreEvent = serde_json::from_str(json).expect("deserialize");
+        match event {
+            CoreEvent::Snapshot {
+                pod_groups,
+                ungrouped_containers,
+                ..
+            } => {
+                assert!(
+                    pod_groups.is_empty(),
+                    "pod_groups should default to empty vec"
+                );
+                assert!(
+                    ungrouped_containers.is_empty(),
+                    "ungrouped_containers should default to empty vec"
+                );
+            }
+            other => panic!("expected Snapshot, got {other:?}"),
+        }
     }
 }

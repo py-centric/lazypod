@@ -1,0 +1,31 @@
+# AlmaLinux Rootless Podman Quadlet unit for lazypod-server (ADR-L0-SEC-01).
+# Install to ~/.config/containers/systemd/lazypod-server.container (rootless)
+# or /etc/containers/systemd/lazypod-server.container (system), then run:
+#   systemctl --user daemon-reload && systemctl --user enable --now lazypod-server.service
+
+[Unit]
+Description=Lazypod Backend Server (Podman Quadlet)
+After=network-online.target podman.socket
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/py-centric/lazypod-server:latest
+ContainerName=lazypod-server
+AutoUpdate=registry
+EnvironmentFile=/etc/lazypod/lazypod.env
+PublishPort=127.0.0.1:8000:8000
+PublishPort=127.0.0.1:9108:9108
+Volume=/var/log/lazypod:/var/log/lazypod:Z
+Volume=/run/user/%U/podman/podman.sock:/run/podman/podman.sock:ro,Z
+SecurityLabelDisable=false
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp:rw,noexec,nosuid,size=64m
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=30
+
+[Install]
+WantedBy=default.target

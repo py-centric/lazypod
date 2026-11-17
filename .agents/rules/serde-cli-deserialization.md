@@ -1,7 +1,7 @@
 ---
 description: "Serde deserialization patterns for external CLI tool JSON outputs"
-globs: ["src/podman/**/*.rs"]
-always_on: true
+trigger: always_on
+globs: "crates/lazypod-core/src/**/*.rs"
 ---
 
 # Serde CLI JSON Deserialization Guardrails

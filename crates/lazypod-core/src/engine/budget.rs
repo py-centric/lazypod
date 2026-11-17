@@ -7,6 +7,9 @@
 /// Budget for listing containers, volumes, networks, and pods.
 pub const LIST: u64 = 5_000;
 
+/// Budget for collecting live container stats (`podman stats --no-stream`).
+pub const STATS: u64 = 25_000;
+
 /// Budget for listing images (larger payload than other lists).
 pub const LIST_IMAGES: u64 = 10_000;
 

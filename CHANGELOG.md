@@ -5,7 +5,25 @@ All notable changes to Lazypod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-11-18
 ### Added
+- **Host & Pod/Container Resource Telemetry (`lazypod-core`, `lazypod-server`)**:
+  - Linux `/proc` host metrics collector (aggregate & per-core CPU %, load averages, RAM/Swap, network Rx/Tx, root FS usage).
+  - Concurrent Podman/Docker `stats --no-stream` collector with 25s timeout budget and pod-level aggregation (`PodStats`, `ContainerStats`, `ResourceStatsSnapshot`, `PodGroup`).
+  - Bearer-gated `GET /api/v1/stats` endpoint and OpenAPI 3.1 contract entry.
+- **Unified `btop`/`btm`-Style TUI & Obsidian Dark Theme (`lazypod`)**:
+  - Full-screen resource monitor (`b` key) with CPU gauge, 60-sample sparkline, per-core CPU readouts, Memory/Swap gauges, Net/Storage summary, and hierarchical `Pod -> Container` table.
+  - PyCentric Obsidian Dark palette (`Theme::current()`) with automatic `NO_COLOR=1` fallback across all panels, `Details`, and `Logs`.
+  - Live container/pod resource usage in `Details` and colorized log severity/HTTP highlighting in `Logs`.
+  - Clickable column-header sorting (`Pod / Container`, `Status`, `CPU %`, `Memory`, `Net Rx / Tx`, `Block R / W`, `PIDs`, `Volumes`) with reverse-sort toggle (`▼`/`▲`) and mouse scroll/collapse support.
+  - Live `/` resource filtering across panels.
+- **Governance, Ops & Security**:
+  - Scaffolded `agents.md`, `design.md`, and `pc.toml`; added AlmaLinux rootless Podman Quadlet unit and container-aware DR backup/restore scripts.
+  - Updated `Cargo.lock` to clear reachable security advisories; untracked `apps/mobile` from git.
+
+### Changed
+- Refactored 7 `> 400` LOC Rust modules into `<= 400` line submodules and resolved workspace `clippy -D warnings` lints.
 - Server: WebSocket event stream at `/api/v1/events` (ADR-0004 MVP): authoritative snapshot frames on connect and on change, 20s pings, slow-consumer close 1013
 - Server: opt-in rustls TLS termination (`LAZYPOD_TLS_CERT`/`LAZYPOD_TLS_KEY`), RFC 7807 problem+json errors, Idempotency-Key enforcement on mutations, liveness/readiness probes, SIGTERM drain, request-duration histogram, retry with full jitter on read-only engine commands (ADR-0010)
 - Mobile: live dashboard/list updates over WebSocket with reconnect backoff and lifecycle-aware socket management; real log follow mode; adaptive navigation shell (bottom bar / rail / extended rail); offline banner with cached-data fallback; container-death notifications; PyCentric attribution

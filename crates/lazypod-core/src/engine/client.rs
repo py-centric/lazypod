@@ -1,8 +1,11 @@
 use anyhow::Result;
 
-use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
+use crate::models::{
+    Container, ContainerStats, HostMetrics, Image, Network, Pod, SearchResult, Volume,
+};
 use crate::resource_action::ResourceAction;
 
+#[allow(clippy::double_must_use)]
 #[async_trait::async_trait]
 pub trait EngineClient: Send + Sync {
     async fn get_containers(&self, engines: &[String]) -> Result<Vec<Container>>;
@@ -10,6 +13,12 @@ pub trait EngineClient: Send + Sync {
     async fn get_volumes(&self, engines: &[String]) -> Result<Vec<Volume>>;
     async fn get_networks(&self, engines: &[String]) -> Result<Vec<Network>>;
     async fn get_pods(&self, engines: &[String]) -> Result<Vec<Pod>>;
+    async fn get_container_stats(&self, _engines: &[String]) -> Result<Vec<ContainerStats>> {
+        Ok(Vec::new())
+    }
+    async fn get_host_metrics(&self) -> HostMetrics {
+        HostMetrics::default()
+    }
     async fn action_container(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
     async fn action_image(&self, engine: &str, id: &str, action: ResourceAction) -> Result<()>;
     async fn action_volume(&self, engine: &str, name: &str, action: ResourceAction) -> Result<()>;

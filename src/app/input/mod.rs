@@ -2,7 +2,7 @@
 //! surface currently owns focus.
 
 mod forms;
-mod navigation;
+pub(crate) mod navigation;
 
 use crossterm::event::{KeyCode, KeyEvent};
 
@@ -75,6 +75,18 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
     // 10. Focused logs navigation keys
     if app.logs_focused {
         navigation::handle_logs_focused_keys(app, key.code);
+        return;
+    }
+
+    // 10a. Live resource filter input
+    if app.is_filtering {
+        navigation::handle_filter_keys(app, key.code);
+        return;
+    }
+
+    // 10b. Unified btop/btm resource dashboard keys
+    if app.show_dashboard {
+        navigation::handle_dashboard_keys(app, key.code);
         return;
     }
 

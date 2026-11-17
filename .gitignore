@@ -41,3 +41,6 @@ docs/_build/
 .agents/
 .opencode/
 .opencode.json*
+
+# Mobile app in active development (untracked)
+apps/mobile/

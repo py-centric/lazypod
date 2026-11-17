@@ -52,7 +52,7 @@ which = "8"
 
 [package]
 name = "lazypod"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["vhutali <174479435+vhutalit@users.noreply.github.com>", "PyCentric <admin@pycentric.net>"]
 description = "A terminal UI for Docker and Podman container management"

@@ -1,0 +1,21 @@
+# PyCentric Workspace Configuration (ADR-L0-CLI-01)
+schema_version = "1.0.0"
+
+[project]
+name = "lazypod"
+version = "0.2.0"
+layer = "layer0_foundations"
+description = "Terminal and mobile UI for rootless Podman and container orchestration"
+
+[toolchain]
+rust = ">=1.80"
+task = ">=3.38.0"
+
+[tasks]
+test = "test"
+"test:fast" = "test:fast"
+lint = "lint"
+fmt = "fmt"
+build = "build"
+docs = "docs"
+clean = "clean"

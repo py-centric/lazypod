@@ -1,6 +1,7 @@
 //! Tests for [`crate::app::App`] state transitions and navigation.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use lazypod_core::event::CoreEvent;
 use lazypod_core::testutil::MockEngine;
 
 use super::*;
@@ -74,6 +75,8 @@ async fn test_app_update_navigation() {
         volumes: vec![],
         networks: vec![],
         pods: vec![],
+        pod_groups: vec![],
+        ungrouped_containers: vec![],
         generated_at: chrono::Utc::now(),
     }));
 
@@ -155,4 +158,49 @@ fn test_inspect_popup() {
         output: "test output".to_string(),
     }));
     assert_eq!(app.inspect_popup, Some("test output".to_string()));
+}
+
+#[test]
+fn test_dashboard_toggle_and_stats_update() {
+    let mut app = App::with_client(Box::new(MockEngine));
+    assert!(!app.show_dashboard);
+
+    app.update(Action::Key(KeyEvent::new(
+        KeyCode::Char('b'),
+        KeyModifiers::empty(),
+    )));
+    assert!(app.show_dashboard);
+
+    let mut snap = lazypod_core::models::ResourceStatsSnapshot::default();
+    snap.host.cpu_percent = 42.6;
+    app.update(Action::StatsUpdated(snap));
+    assert_eq!(app.host_cpu_history, vec![43]);
+
+    app.update(Action::Key(KeyEvent::new(
+        KeyCode::Esc,
+        KeyModifiers::empty(),
+    )));
+    assert!(!app.show_dashboard);
+}
+
+#[test]
+fn test_dashboard_sort_toggle() {
+    let mut app = App::with_client(Box::new(MockEngine));
+    assert_eq!(app.dashboard_sort, DashboardSort::Cpu);
+    assert!(app.dashboard_sort_desc);
+
+    // Clicking active column reverses direction
+    app.set_or_toggle_dashboard_sort(DashboardSort::Cpu);
+    assert_eq!(app.dashboard_sort, DashboardSort::Cpu);
+    assert!(!app.dashboard_sort_desc);
+
+    // Clicking a numeric column defaults to descending
+    app.set_or_toggle_dashboard_sort(DashboardSort::Memory);
+    assert_eq!(app.dashboard_sort, DashboardSort::Memory);
+    assert!(app.dashboard_sort_desc);
+
+    // Clicking a text column defaults to ascending
+    app.set_or_toggle_dashboard_sort(DashboardSort::Name);
+    assert_eq!(app.dashboard_sort, DashboardSort::Name);
+    assert!(!app.dashboard_sort_desc);
 }

@@ -107,6 +107,27 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/v1/stats:
+    get:
+      operationId: getResourceStats
+      tags: [snapshot]
+      summary: Host and per-pod / per-container live resource usage.
+      description: |
+        Returns host-level CPU, memory, swap, network, and root filesystem
+        metrics alongside aggregated per-pod and ungrouped container stats.
+      responses:
+        '200':
+          description: Resource stats snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [host, pods, ungrouped_containers, collected_at]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/v1/containers:
     get:
       $ref: '#/components/pathItems/ResourceCollection'

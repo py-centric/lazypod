@@ -3,7 +3,7 @@
 
 [package]
 name = "lazypod-server"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["v <v@example.com>"]
 description = "Headless REST server exposing Lazypod core container operations"

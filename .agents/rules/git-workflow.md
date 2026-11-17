@@ -1,7 +1,7 @@
 ---
 description: "Git branching and synchronization rules for Lazypod"
-globs: ["**/*"]
-always_on: true
+trigger: always_on
+globs: "**/*"
 ---
 
 # Git Workflow & Synchronization Rules

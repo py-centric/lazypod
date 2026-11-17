@@ -3,8 +3,11 @@
 
 pub mod budget;
 pub mod client;
+pub mod container_stats;
+pub mod host_stats;
 pub(crate) mod list;
 pub mod local;
+pub(crate) mod local_images;
 pub mod parse;
 
 #[allow(unused_imports)]

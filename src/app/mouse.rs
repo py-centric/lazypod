@@ -33,6 +33,14 @@ fn handle_scroll_down(app: &mut App) {
         return;
     }
 
+    if app.show_dashboard {
+        let max = crate::app::input::navigation::dashboard_row_count(app).saturating_sub(1);
+        if app.dashboard_scroll < max {
+            app.dashboard_scroll += 1;
+        }
+        return;
+    }
+
     if app.logs_focused {
         if let Some(selected) = app.logs_state.selected() {
             if selected < app.container_logs.len().saturating_sub(1) {
@@ -52,6 +60,11 @@ fn handle_scroll_down(app: &mut App) {
 fn handle_scroll_up(app: &mut App) {
     if app.inspect_popup.is_some() {
         app.inspect_scroll = app.inspect_scroll.saturating_sub(1);
+        return;
+    }
+
+    if app.show_dashboard {
+        app.dashboard_scroll = app.dashboard_scroll.saturating_sub(1);
         return;
     }
 
@@ -89,6 +102,11 @@ fn handle_click(app: &mut App, click_x: u16, click_y: u16) {
                 width: cols,
                 height: rows,
             });
+
+        if app.show_dashboard {
+            handle_dashboard_click(app, chunks[1], click_x, click_y);
+            return;
+        }
 
         let main_chunks = Layout::default()
             .direction(Direction::Horizontal)
@@ -154,6 +172,69 @@ fn handle_click(app: &mut App, click_x: u16, click_y: u16) {
                 }
             }
             dispatcher::trigger_fetch_logs(app);
+        }
+    }
+}
+
+fn handle_dashboard_click(app: &mut App, body_area: Rect, click_x: u16, click_y: u16) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(8), Constraint::Min(8)])
+        .split(body_area);
+    let table_area = rows[1];
+    let header_y = table_area.y.saturating_add(1);
+    let data_start_y = table_area.y.saturating_add(2);
+
+    if click_y == header_y && click_x > table_area.x && click_x < table_area.x + table_area.width {
+        let inner_header = Rect {
+            x: table_area.x.saturating_add(1),
+            y: header_y,
+            width: table_area.width.saturating_sub(2),
+            height: 1,
+        };
+        let col_rects = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(crate::ui::dashboard::DASHBOARD_COL_WIDTHS)
+            .split(inner_header);
+        let cols = [
+            crate::app::DashboardSort::Name,
+            crate::app::DashboardSort::Status,
+            crate::app::DashboardSort::Cpu,
+            crate::app::DashboardSort::Memory,
+            crate::app::DashboardSort::Network,
+            crate::app::DashboardSort::Block,
+            crate::app::DashboardSort::Pids,
+            crate::app::DashboardSort::Volumes,
+        ];
+        for (idx, rect) in col_rects.iter().enumerate() {
+            if click_x >= rect.x && click_x < rect.x + rect.width {
+                if let Some(&sort_col) = cols.get(idx) {
+                    app.set_or_toggle_dashboard_sort(sort_col);
+                }
+                return;
+            }
+        }
+        return;
+    }
+
+    if click_x >= table_area.x
+        && click_x < table_area.x + table_area.width
+        && click_y >= data_start_y
+        && click_y < table_area.y + table_area.height.saturating_sub(1)
+    {
+        let clicked_row = (click_y - data_start_y) as usize;
+        let max = crate::app::input::navigation::dashboard_row_count(app).saturating_sub(1);
+        if clicked_row <= max {
+            let was_selected = app.dashboard_scroll == clicked_row;
+            app.dashboard_scroll = clicked_row;
+            if was_selected || click_x <= table_area.x + 5 {
+                if let Some(pod_id) = crate::app::input::navigation::selected_dashboard_pod_id(app)
+                {
+                    if !app.collapsed_pods.remove(&pod_id) {
+                        app.collapsed_pods.insert(pod_id);
+                    }
+                }
+            }
         }
     }
 }

@@ -1,13 +1,20 @@
+// Copyright (C) 2026 lazypod contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Left-hand resource list panels with PyCentric Obsidian Dark theming and live filtering.
+
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::Style,
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState},
+    widgets::{List, ListItem, ListState},
     Frame,
 };
 
 use crate::app::{App, Tab};
+use crate::ui::theme::Theme;
 
+/// Render all 6 resource panels in the left column.
 pub fn draw_panels(f: &mut Frame, app: &mut App, area: Rect) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -21,295 +28,225 @@ pub fn draw_panels(f: &mut Frame, app: &mut App, area: Rect) {
         ])
         .split(area);
 
-    let (r_items, mut r_state) = prepare_running_list(app);
-    f.render_stateful_widget(r_items, chunks[0], &mut r_state);
+    let panels = [
+        prepare_running_list(app),
+        prepare_stopped_list(app),
+        prepare_image_list(app),
+        prepare_volume_list(app),
+        prepare_network_list(app),
+        prepare_pods_list(app),
+    ];
 
-    let (s_items, mut s_state) = prepare_stopped_list(app);
-    f.render_stateful_widget(s_items, chunks[1], &mut s_state);
+    for (idx, (list, mut state)) in panels.into_iter().enumerate() {
+        f.render_stateful_widget(list, chunks[idx], &mut state);
+    }
+}
 
-    let (i_items, mut i_state) = prepare_image_list(app);
-    f.render_stateful_widget(i_items, chunks[2], &mut i_state);
+fn matches_filter(app: &App, text: &str) -> bool {
+    let q = app.filter_query.trim();
+    q.is_empty() || text.to_ascii_lowercase().contains(&q.to_ascii_lowercase())
+}
 
-    let (v_items, mut v_state) = prepare_volume_list(app);
-    f.render_stateful_widget(v_items, chunks[3], &mut v_state);
+fn build_panel_list(
+    items: Vec<ListItem<'static>>,
+    title: String,
+    active: bool,
+    selected_index: usize,
+    theme: Theme,
+) -> (List<'static>, ListState) {
+    let is_empty = items.is_empty();
+    let list = List::new(items)
+        .block(theme.block(title, active))
+        .highlight_style(theme.highlight_style());
 
-    let (n_items, mut n_state) = prepare_network_list(app);
-    f.render_stateful_widget(n_items, chunks[4], &mut n_state);
-
-    let (p_items, mut p_state) = prepare_pods_list(app);
-    f.render_stateful_widget(p_items, chunks[5], &mut p_state);
+    let mut state = ListState::default();
+    if active && !is_empty {
+        state.select(Some(selected_index));
+    }
+    (list, state)
 }
 
 #[must_use]
 pub fn prepare_running_list(app: &App) -> (List<'static>, ListState) {
+    let theme = Theme::current();
     let items: Vec<ListItem> = app
         .running
         .iter()
-        .map(|c| {
+        .filter_map(|c| {
             let names = c.get_names();
-            let name = names.first().map_or("Unknown", |s| s.as_str());
-            let prefix = if c.engine == "docker" { "[D] " } else { "[P] " };
+            let name = names.first().map_or("Unknown", String::as_str);
             let short_id = &c.id[..std::cmp::min(12, c.id.len())];
-            ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(format!("{name} ({short_id})")),
-            ]))
+            let label = format!("{name} ({short_id})");
+            matches_filter(app, &label).then(|| {
+                ListItem::new(Line::from(vec![
+                    theme.engine_badge(&c.engine),
+                    Span::styled("● ", Style::default().fg(theme.running)),
+                    Span::styled(label, Style::default().fg(theme.text)),
+                ]))
+            })
         })
         .collect();
 
-    let count = app.running.len();
-    let title = format!(" Running ({count}) ");
-    let border_style = if matches!(app.active_tab, Tab::Running) && !app.logs_focused {
-        Style::default().fg(Color::Green)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Running) && !app.running.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let count = items.len();
+    let active = matches!(app.active_tab, Tab::Running) && !app.logs_focused;
+    build_panel_list(
+        items,
+        format!(" Running ({count}) "),
+        active,
+        app.selected_index,
+        theme,
+    )
 }
 
 #[must_use]
 pub fn prepare_stopped_list(app: &App) -> (List<'static>, ListState) {
+    let theme = Theme::current();
     let items: Vec<ListItem> = app
         .stopped
         .iter()
-        .map(|c| {
+        .filter_map(|c| {
             let names = c.get_names();
-            let name = names.first().map_or("Unknown", |s| s.as_str());
-            let prefix = if c.engine == "docker" { "[D] " } else { "[P] " };
+            let name = names.first().map_or("Unknown", String::as_str);
             let short_id = &c.id[..std::cmp::min(12, c.id.len())];
-            ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(format!("{name} ({short_id})")),
-            ]))
+            let label = format!("{name} ({short_id})");
+            matches_filter(app, &label).then(|| {
+                ListItem::new(Line::from(vec![
+                    theme.engine_badge(&c.engine),
+                    Span::styled("○ ", Style::default().fg(theme.stopped)),
+                    Span::styled(label, Style::default().fg(theme.muted)),
+                ]))
+            })
         })
         .collect();
 
-    let count = app.stopped.len();
-    let title = format!(" Stopped ({count}) ");
-    let border_style = if matches!(app.active_tab, Tab::Stopped) && !app.logs_focused {
-        Style::default().fg(Color::Red)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Stopped) && !app.stopped.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let count = items.len();
+    let active = matches!(app.active_tab, Tab::Stopped) && !app.logs_focused;
+    build_panel_list(
+        items,
+        format!(" Stopped ({count}) "),
+        active,
+        app.selected_index,
+        theme,
+    )
 }
 
 #[must_use]
 pub fn prepare_image_list(app: &App) -> (List<'static>, ListState) {
-    let filtered_images = app.get_filtered_images();
-    let items: Vec<ListItem> = filtered_images
+    let theme = Theme::current();
+    let filtered = app.get_filtered_images();
+    let items: Vec<ListItem> = filtered
         .iter()
-        .map(|i| {
-            let names = i.get_names();
-            let name = names.first().map_or("<none>", |s| s.as_str());
-            let prefix = if i.engine == "docker" { "[D] " } else { "[P] " };
-            let size = i.get_size_str();
-            let dangling_badge = if i.is_dangling() {
-                Span::styled(" [dangling]", Style::default().fg(Color::DarkGray))
+        .filter_map(|img| {
+            let names = img.get_names();
+            let base = names.first().map_or_else(
+                || img.id[..std::cmp::min(12, img.id.len())].to_string(),
+                Clone::clone,
+            );
+            let display_name = if img.is_dangling() {
+                format!("{base} [dangling]")
             } else {
-                Span::raw("")
+                base
             };
-            ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(format!("{name} ({size})")),
-                dangling_badge,
-            ]))
+            matches_filter(app, &display_name).then(|| {
+                ListItem::new(Line::from(vec![
+                    theme.engine_badge(&img.engine),
+                    Span::styled(display_name, Style::default().fg(theme.text)),
+                ]))
+            })
         })
         .collect();
 
-    let count = filtered_images.len();
+    let count = items.len();
     let total = app.images.len();
     let title = if app.filter_dangling_images {
         format!(" Images [Dangling] ({count}/{total}) ")
     } else {
         format!(" Images ({count}) ")
     };
-    let border_style = if matches!(app.active_tab, Tab::Images) && !app.logs_focused {
-        Style::default().fg(Color::Yellow)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Images) && !filtered_images.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let active = matches!(app.active_tab, Tab::Images) && !app.logs_focused;
+    build_panel_list(items, title, active, app.selected_index, theme)
 }
 
 #[must_use]
 pub fn prepare_volume_list(app: &App) -> (List<'static>, ListState) {
+    let theme = Theme::current();
     let items: Vec<ListItem> = app
         .volumes
         .iter()
+        .filter(|v| matches_filter(app, &v.name))
         .map(|v| {
-            let prefix = if v.engine == "docker" { "[D] " } else { "[P] " };
             ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(v.name.clone()),
+                theme.engine_badge(&v.engine),
+                Span::styled(v.name.clone(), Style::default().fg(theme.text)),
             ]))
         })
         .collect();
 
-    let count = app.volumes.len();
-    let title = format!(" Volumes ({count}) ");
-    let border_style = if matches!(app.active_tab, Tab::Volumes) && !app.logs_focused {
-        Style::default().fg(Color::Magenta)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Volumes) && !app.volumes.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let count = items.len();
+    let active = matches!(app.active_tab, Tab::Volumes) && !app.logs_focused;
+    build_panel_list(
+        items,
+        format!(" Volumes ({count}) "),
+        active,
+        app.selected_index,
+        theme,
+    )
 }
 
 #[must_use]
 pub fn prepare_network_list(app: &App) -> (List<'static>, ListState) {
+    let theme = Theme::current();
     let items: Vec<ListItem> = app
         .networks
         .iter()
+        .filter(|n| matches_filter(app, &n.name))
         .map(|n| {
-            let prefix = if n.engine == "docker" { "[D] " } else { "[P] " };
             ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(n.name.clone()),
+                theme.engine_badge(&n.engine),
+                Span::styled(n.name.clone(), Style::default().fg(theme.text)),
             ]))
         })
         .collect();
 
-    let count = app.networks.len();
-    let title = format!(" Networks ({count}) ");
-    let border_style = if matches!(app.active_tab, Tab::Networks) && !app.logs_focused {
-        Style::default().fg(Color::Cyan)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Networks) && !app.networks.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let count = items.len();
+    let active = matches!(app.active_tab, Tab::Networks) && !app.logs_focused;
+    build_panel_list(
+        items,
+        format!(" Networks ({count}) "),
+        active,
+        app.selected_index,
+        theme,
+    )
 }
 
 #[must_use]
 pub fn prepare_pods_list(app: &App) -> (List<'static>, ListState) {
+    let theme = Theme::current();
     let items: Vec<ListItem> = app
         .pods
         .iter()
-        .map(|p| {
-            let prefix = if p.engine == "docker" { "[D] " } else { "[P] " };
-            let short_id = &p.id[..std::cmp::min(12, p.id.len())];
-            let name = &p.name;
-            ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(Color::Blue)),
-                Span::raw(format!("{name} ({short_id})")),
-            ]))
+        .filter_map(|p| {
+            let label = format!("{} ({})", p.name, p.status);
+            matches_filter(app, &label).then(|| {
+                ListItem::new(Line::from(vec![
+                    theme.engine_badge(&p.engine),
+                    Span::styled(p.name.clone(), Style::default().fg(theme.pod)),
+                    Span::styled(
+                        format!(" ({})", p.status),
+                        Style::default().fg(theme.status_color(&p.status)),
+                    ),
+                ]))
+            })
         })
         .collect();
 
-    let count = app.pods.len();
-    let title = format!(" Pods ({count}) ");
-    let border_style = if matches!(app.active_tab, Tab::Pods) && !app.logs_focused {
-        Style::default().fg(Color::LightGreen)
-    } else {
-        Style::default()
-    };
-
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(border_style),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    let mut state = ListState::default();
-    if matches!(app.active_tab, Tab::Pods) && !app.pods.is_empty() {
-        state.select(Some(app.selected_index));
-    }
-    (list, state)
+    let count = items.len();
+    let active = matches!(app.active_tab, Tab::Pods) && !app.logs_focused;
+    build_panel_list(
+        items,
+        format!(" Pods ({count}) "),
+        active,
+        app.selected_index,
+        theme,
+    )
 }

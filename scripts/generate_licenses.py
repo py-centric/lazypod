@@ -104,9 +104,9 @@ def main() -> int:
     lines.append("| Crate | Version (Cargo.lock) | License | Used By |")
     lines.append("| ----- | -------------------- | ------- | ------- |")
     for name in sorted(set(normal_usage) | set(dev_usage)):
-        marks = sorted(
-            f"{kind} (dev)" for kind in dev_usage.get(name, set())
-        ) + sorted(f"{kind}" for kind in normal_usage.get(name, set()))
+        marks = sorted(f"{kind} (dev)" for kind in dev_usage.get(name, set())) + sorted(
+            f"{kind}" for kind in normal_usage.get(name, set())
+        )
         version = locks.get(name, "unknown")
         lines.append(
             f"| `{name}` | `{version}` | {sanitize(licenses[name])} | {', '.join(marks)} |"

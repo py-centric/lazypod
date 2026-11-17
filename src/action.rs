@@ -15,6 +15,7 @@ pub enum Action {
     Key(KeyEvent),
     Mouse(MouseEvent),
     Core(CoreEvent),
+    StatsUpdated(lazypod_core::models::ResourceStatsSnapshot),
 }
 
 impl From<CoreEvent> for Action {

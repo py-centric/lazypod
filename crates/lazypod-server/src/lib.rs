@@ -9,6 +9,8 @@
 //! fail-closed audit gate rejects mutating verbs whenever the audit
 //! pipeline is not healthy.
 
+#![cfg_attr(test, allow(clippy::assert_is_empty))]
+
 pub mod audit;
 pub mod auth;
 pub mod config;

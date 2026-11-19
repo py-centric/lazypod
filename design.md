@@ -12,5 +12,5 @@ Constitutional TUI & UI design specification (`PYC-DESIGN-SYS-01`).
 ## 2. Attribution
 - Render `Built by PyCentric` in the primary TUI header bar.
 
-## 3. Flutter Client (`apps/mobile`, Deferred)
-- When `apps/mobile` is promoted for release, enforce 4-tier `AdaptiveWorkspaceShell` (`< 600dp`, `600-839dp`, `840-1199dp`, `>= 1200dp` collapsible docked sidebar), `Theme.of(context).colorScheme` tokens (zero raw `Colors.*` or `Color(0x...)`), `FontFeature.tabularFigures()`, and `PyCentricFooterWidget`.
+## 3. Desktop UI (`crates/lazypod-desktop`, GPUI)
+- GPU-accelerated GPUI desktop client using the PyCentric Obsidian Dark palette, resizable sidebar and inspector panes, aggregate container & pod resource monitoring, click-to-inspect configuration, and a movable/zoomable dependency graph (`Pod -> Container -> Image / Volume / Network`). (The legacy Flutter client in `apps/mobile` has been deprecated and removed.)

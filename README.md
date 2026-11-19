@@ -59,7 +59,7 @@ The repository ships three components:
 | --- | --- | --- |
 | Terminal UI | `src/` | Original ratatui dashboard for local Docker/Podman |
 | Server | `crates/lazypod-server` | Read-only REST API (`/api/v1`), hash-chained audit ledger, optional stop/start behind the `actions` cargo feature |
-| Android client | `apps/mobile` | Flutter app: pairing, dashboards, log viewer, capability-gated actions |
+| Desktop UI | `crates/lazypod-desktop` | GPU-accelerated GPUI desktop client with resource monitor, inspector, and dependency graph |
 
 Quick start for the monitoring stack lives in
 [docs/project/MIGRATION_PLAN.md](docs/project/MIGRATION_PLAN.md); the security

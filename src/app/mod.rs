@@ -10,7 +10,7 @@ pub mod stats_dispatcher;
 mod tests;
 
 use ratatui::widgets::ListState;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -73,6 +73,8 @@ pub struct App {
     pub filter_query: String,
     pub dashboard_sort: DashboardSort,
     pub dashboard_sort_desc: bool,
+    pub filter_orphaned: bool,
+    pub volume_sizes: HashMap<String, u64>,
 }
 
 impl Default for App {
@@ -154,6 +156,8 @@ impl App {
             filter_query: String::new(),
             dashboard_sort: DashboardSort::default(),
             dashboard_sort_desc: true,
+            filter_orphaned: false,
+            volume_sizes: HashMap::new(),
         }
     }
 
@@ -168,10 +172,70 @@ impl App {
         self.dashboard_scroll = 0;
     }
 
-    /// Get filtered list of images based on `filter_dangling_images` toggle.
+    /// Resolve `"Pod: <pod> / Container: <name>"` or `"Container: <name>"` users of a volume.
+    #[must_use]
+    pub fn volume_users(&self, vol_name: &str) -> Vec<String> {
+        self.resource_users(|c| c.get_mounts().iter().any(|m| m == vol_name))
+    }
+
+    /// Resolve `"Pod: <pod> / Container: <name>"` or `"Container: <name>"` users of a network.
+    #[must_use]
+    pub fn network_users(&self, net_name: &str) -> Vec<String> {
+        self.resource_users(|c| c.get_networks().iter().any(|n| n == net_name))
+    }
+
+    fn resource_users<F>(&self, matches: F) -> Vec<String>
+    where
+        F: Fn(&Container) -> bool,
+    {
+        let mut users = Vec::new();
+        for c in self.running.iter().chain(self.stopped.iter()) {
+            if matches(c) {
+                let cname = c
+                    .get_names()
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| c.id[..std::cmp::min(12, c.id.len())].to_string());
+                let pod_label = c
+                    .pod_name
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        c.pod_id.as_ref().and_then(|pid| {
+                            self.pods
+                                .iter()
+                                .find(|p| &p.id == pid)
+                                .map(|p| p.name.clone())
+                        })
+                    });
+                if let Some(pod) = pod_label {
+                    users.push(format!("Pod: {pod} / Container: {cname}"));
+                } else {
+                    users.push(format!("Container: {cname}"));
+                }
+            }
+        }
+        users
+    }
+
+    /// True if a volume has no referencing containers/pods.
+    #[must_use]
+    pub fn is_volume_orphaned(&self, v: &Volume) -> bool {
+        self.volume_users(&v.name).is_empty()
+    }
+
+    /// True if a non-builtin network has no referencing containers/pods.
+    #[must_use]
+    pub fn is_network_orphaned(&self, n: &Network) -> bool {
+        !matches!(n.name.as_str(), "podman" | "bridge" | "host" | "none")
+            && self.network_users(&n.name).is_empty()
+    }
+
+    /// Get filtered list of images based on `filter_dangling_images` / `filter_orphaned` toggles.
     #[must_use]
     pub fn get_filtered_images(&self) -> Vec<&Image> {
-        if self.filter_dangling_images {
+        if self.filter_dangling_images || self.filter_orphaned {
             self.images.iter().filter(|i| i.is_dangling()).collect()
         } else {
             self.images.iter().collect()

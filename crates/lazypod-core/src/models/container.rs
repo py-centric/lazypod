@@ -161,6 +161,14 @@ pub struct Container {
         default
     )]
     pub pod_id: Option<String>,
+    #[serde(rename = "podname", alias = "PodName", default)]
+    pub pod_name: Option<String>,
+    #[serde(rename = "mounts", alias = "Mounts", default)]
+    pub mounts: Option<serde_json::Value>,
+    #[serde(rename = "networks", alias = "Networks", default)]
+    pub networks: Option<serde_json::Value>,
+    #[serde(rename = "size", alias = "Size", default)]
+    pub size: Option<serde_json::Value>,
     #[serde(default)]
     pub engine: String,
 }
@@ -242,6 +250,18 @@ impl Container {
         self.get_ports().iter().map(PortMapping::display).collect()
     }
 
+    /// Extract mounted volume names or host paths from `Mounts`.
+    #[must_use]
+    pub fn get_mounts(&self) -> Vec<String> {
+        parse_string_or_csv(self.mounts.as_ref())
+    }
+
+    /// Extract attached network names from `Networks`.
+    #[must_use]
+    pub fn get_networks(&self) -> Vec<String> {
+        parse_string_or_csv(self.networks.as_ref())
+    }
+
     #[must_use]
     pub fn is_running(&self) -> bool {
         let state = self.get_state_str().to_lowercase();
@@ -255,6 +275,32 @@ impl Container {
         }
         false
     }
+}
+
+fn parse_string_or_csv(val: Option<&serde_json::Value>) -> Vec<String> {
+    let Some(v) = val else {
+        return Vec::new();
+    };
+    if let Some(arr) = v.as_array() {
+        return arr
+            .iter()
+            .filter_map(|item| {
+                item.as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            })
+            .collect();
+    }
+    if let Some(s) = v.as_str() {
+        return s
+            .split(',')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
+    Vec::new()
 }
 
 #[cfg(test)]

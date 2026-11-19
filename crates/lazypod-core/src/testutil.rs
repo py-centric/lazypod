@@ -30,6 +30,10 @@ impl EngineClient for MockEngine {
             name: None,
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: engines.first().cloned().unwrap_or_else(|| "mock".into()),
         }])
     }

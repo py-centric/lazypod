@@ -65,34 +65,44 @@ pub(super) async fn configure_registries(registries_csv: &str) -> Result<()> {
 }
 
 pub(super) async fn prune_images(engines: &[String], all: bool) -> Result<String> {
+    let args: &[&str] = if all {
+        &["image", "prune", "-f", "-a"]
+    } else {
+        &["image", "prune", "-f"]
+    };
+    prune_resource(engines, args, "prune images").await
+}
+
+pub(super) async fn prune_volumes(engines: &[String]) -> Result<String> {
+    prune_resource(engines, &["volume", "prune", "-f"], "prune volumes").await
+}
+
+pub(super) async fn prune_networks(engines: &[String]) -> Result<String> {
+    prune_resource(engines, &["network", "prune", "-f"], "prune networks").await
+}
+
+async fn prune_resource(engines: &[String], args: &[&str], op: &str) -> Result<String> {
     let mut messages = Vec::new();
     let mut errors = Vec::new();
 
     for engine in engines {
         let mut cmd = Command::new(engine);
-        cmd.args(["image", "prune", "-f"]);
-        if all {
-            cmd.arg("-a");
-        }
-        let output = run_cmd_with_timeout(cmd, PRUNE, "prune images").await;
-        match output {
-            Ok(out) => {
-                if out.status.success() {
-                    let stdout = String::from_utf8_lossy(&out.stdout);
-                    let trimmed = stdout.trim();
-                    if trimmed.is_empty() {
-                        messages.push(format!("{engine}: Pruned successfully"));
-                    } else {
-                        messages.push(format!("{engine}: {trimmed}"));
-                    }
+        cmd.args(args);
+        match run_cmd_with_timeout(cmd, PRUNE, op).await {
+            Ok(out) if out.status.success() => {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let trimmed = stdout.trim();
+                if trimmed.is_empty() {
+                    messages.push(format!("{engine}: Pruned successfully"));
                 } else {
-                    let stderr = String::from_utf8_lossy(&out.stderr);
-                    errors.push(format!("{engine}: {}", stderr.trim()));
+                    messages.push(format!("{engine}: {trimmed}"));
                 }
             }
-            Err(e) => {
-                errors.push(format!("{engine}: {e}"));
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                errors.push(format!("{engine}: {}", stderr.trim()));
             }
+            Err(e) => errors.push(format!("{engine}: {e}")),
         }
     }
 

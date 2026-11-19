@@ -16,6 +16,7 @@ pub enum Action {
     Mouse(MouseEvent),
     Core(CoreEvent),
     StatsUpdated(lazypod_core::models::ResourceStatsSnapshot),
+    VolumeSizesUpdated(std::collections::HashMap<String, u64>),
 }
 
 impl From<CoreEvent> for Action {

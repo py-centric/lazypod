@@ -50,7 +50,9 @@ pub fn draw_popups(f: &mut Frame, app: &mut App, area: Rect) {
             Line::from("  E          Toggle engine (Both/Docker/Podman)"),
             Line::from("  b          Toggle btop/btm Resource Dashboard (Host + Pods)"),
             Line::from("  s          Cycle sort column in Resource Dashboard"),
-            Line::from("  /          Live filter resources by name/ID"),
+            Line::from("  / / f      Fuzzy filter resources, logs, or dashboard"),
+            Line::from("  o          Toggle orphaned filter (Images/Volumes/Networks)"),
+            Line::from("  P          Prune orphaned Images / Volumes / Networks"),
             Line::from("  r          Refresh data"),
             Line::from("  g          Inspect selected resource"),
             Line::from(""),
@@ -348,6 +350,12 @@ pub fn draw_popups(f: &mut Frame, app: &mut App, area: Rect) {
                 crate::app::PendingAction::PruneAll => {
                     msg = "Are you sure you want to prune ALL unused images from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
                 }
+                crate::app::PendingAction::PruneVolumes => {
+                    msg = "Are you sure you want to prune ALL unused (orphaned) volumes from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
+                }
+                crate::app::PendingAction::PruneNetworks => {
+                    msg = "Are you sure you want to prune ALL unused (orphaned) networks from all active engines?\n\nPress 'y' to continue, 'n' to cancel.".to_string();
+                }
                 crate::app::PendingAction::Resource(_) => {
                     let related = app.get_related_resources(tab, id);
                     if related.is_empty() {
@@ -374,23 +382,4 @@ pub fn draw_popups(f: &mut Frame, app: &mut App, area: Rect) {
     }
 }
 
-#[must_use]
-pub fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
-    let popup_layout = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage((100 - percent_y) / 2),
-            Constraint::Percentage(percent_y),
-            Constraint::Percentage((100 - percent_y) / 2),
-        ])
-        .split(r);
-
-    Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage((100 - percent_x) / 2),
-            Constraint::Percentage(percent_x),
-            Constraint::Percentage((100 - percent_x) / 2),
-        ])
-        .split(popup_layout[1])[1]
-}
+pub use crate::ui::dashboard_format::centered_rect;

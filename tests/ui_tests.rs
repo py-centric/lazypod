@@ -56,6 +56,10 @@ fn test_ui_draw_with_data() {
             "Protocol": "tcp"
         })])),
         pod_id: None,
+        pod_name: None,
+        mounts: None,
+        networks: None,
+        size: None,
         engine: "docker".to_string(),
     });
 

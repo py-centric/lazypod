@@ -40,6 +40,10 @@ impl FakeEngine {
             name: Some("web".into()),
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "fake".into(),
         }]
     }

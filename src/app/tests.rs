@@ -204,3 +204,58 @@ fn test_dashboard_sort_toggle() {
     assert_eq!(app.dashboard_sort, DashboardSort::Name);
     assert!(!app.dashboard_sort_desc);
 }
+
+#[test]
+fn test_fuzzy_match_and_orphan_usage() {
+    use crate::app::state::fuzzy_match;
+
+    assert!(fuzzy_match("", "anything"));
+    assert!(fuzzy_match("pydb", "pycentric-dev-db-1"));
+    assert!(fuzzy_match("PYWB", "pycentric-dev-web-1"));
+    assert!(!fuzzy_match("xyz", "pycentric-dev-web-1"));
+
+    let mut app = App::with_client(Box::new(MockEngine));
+    let c: lazypod_core::Container = serde_json::from_str(
+        r#"{"id":"c1","name":"api","image":"alpine","Mounts":["vol-used"],"Networks":["net-used"],"PodName":"web-pod"}"#,
+    )
+    .expect("deserialize container");
+    app.running.push(c);
+
+    let vol_used = lazypod_core::Volume {
+        name: "vol-used".into(),
+        driver: "local".into(),
+        mountpoint: String::new(),
+        engine: "podman".into(),
+    };
+    let vol_orphan = lazypod_core::Volume {
+        name: "vol-orphan".into(),
+        driver: "local".into(),
+        mountpoint: String::new(),
+        engine: "podman".into(),
+    };
+    assert_eq!(
+        app.volume_users("vol-used"),
+        vec!["Pod: web-pod / Container: api"]
+    );
+    assert!(!app.is_volume_orphaned(&vol_used));
+    assert!(app.is_volume_orphaned(&vol_orphan));
+
+    let net_used = lazypod_core::Network {
+        id: "n1".into(),
+        name: "net-used".into(),
+        driver: "bridge".into(),
+        engine: "podman".into(),
+    };
+    let net_orphan = lazypod_core::Network {
+        id: "n2".into(),
+        name: "net-orphan".into(),
+        driver: "bridge".into(),
+        engine: "podman".into(),
+    };
+    assert_eq!(
+        app.network_users("net-used"),
+        vec!["Pod: web-pod / Container: api"]
+    );
+    assert!(!app.is_network_orphaned(&net_used));
+    assert!(app.is_network_orphaned(&net_orphan));
+}

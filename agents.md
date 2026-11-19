@@ -7,7 +7,7 @@ This repository follows the PyCentric Constitutional Engineering Standards (`pc 
   - `lazypod-core` (`crates/lazypod-core`): Engine-agnostic domain models, Podman/Docker CLI adapters, `/proc` host metrics, and async command orchestration. Must never depend on `ratatui`, `crossterm`, or `axum`.
   - `lazypod-server` (`crates/lazypod-server`): Axum HTTP/WebSocket control plane, bearer auth, Argon2id pairing, hash-chained audit logs, Prometheus `/metrics`, health probes, and OpenAPI 3.1 contract (`contracts/api/v1/openapi.yaml`).
   - `lazypod` (`src/`): Ratatui + Crossterm TUI binary consuming `lazypod-core`.
-  - `apps/mobile`: Flutter client (active development; deferred from production cutover).
+  - `lazypod-desktop` (`crates/lazypod-desktop`): GPU-accelerated GPUI desktop application consuming `lazypod-core` (Flutter UI in `apps/mobile` deprecated and removed).
 - **Module Size Ceiling (`GL-01`)**: Keep source modules `<= 400` lines; split cohesive helpers into submodules.
 
 ## 2. Constitutional Invariants

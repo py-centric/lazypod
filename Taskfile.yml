@@ -42,13 +42,10 @@ tasks:
     cmds:
       - '{{.CARGO_BIN}} run'
 
-  dev:mobile:
-    desc: Run the Flutter client against the local server (DEVICE=android|chrome, PORT override)
+  desktop:run:
+    desc: Run the GPU-accelerated GPUI desktop client (Lazypod Desktop)
     cmds:
-      - |
-        cd apps/mobile && flutter run \
-          --dart-define=API_URL=http://127.0.0.1:{{.PORT}} \
-          -d {{.DEVICE}}
+      - '{{.CARGO_BIN}} run -p lazypod-desktop --release'
 
   infra:up:
     desc: Create the lazypod infrastructure pod and start Prometheus (loopback {{.PROM_PORT}})
@@ -129,30 +126,9 @@ tasks:
         echo "  API (host-native server): http://127.0.0.1:{{.PORT}}"
         echo "  Prometheus:               http://127.0.0.1:{{.PROM_PORT}}"
         echo ""
-        echo "Client loopback resolution per platform standard:"
-        echo "  Web, desktop and iOS simulator clients: use http://127.0.0.1:{{.PORT}}"
-        echo "  Android emulator clients: inject http://10.0.2.2:{{.PORT}} (emulator alias for host loopback)"
-        echo "    flutter run --dart-define=API_URL=http://10.0.2.2:{{.PORT}} -d android"
+        echo "  Desktop client: cargo run -p lazypod-desktop --release"
         echo ""
         echo "Teardown: task infra:down"
-
-  release:apk:
-    desc: Build the Flutter release artifact (BUILD_TYPE=apk|appbundle)
-    cmds:
-      - |
-        cd apps/mobile
-        case "{{.BUILD_TYPE}}" in
-          apk)
-            flutter build apk --release --split-per-abi
-            ;;
-          appbundle)
-            flutter build appbundle --release
-            ;;
-          *)
-            echo "Unsupported BUILD_TYPE '{{.BUILD_TYPE}}' (expected apk or appbundle)" >&2
-            exit 1
-            ;;
-        esac
 
   server:build:
     desc: Build the lazypod-server crate binary

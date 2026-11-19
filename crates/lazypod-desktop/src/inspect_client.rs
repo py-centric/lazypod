@@ -74,19 +74,3 @@ pub async fn measure_volume_sizes(targets: Vec<(String, String)>) -> HashMap<Str
     }
     map
 }
-
-pub fn launch_terminal_exec(engine: &str, id: &str) -> String {
-    let cmd = format!("{engine} exec -it {id} /bin/sh");
-    for term in ["kitty", "alacritty", "wezterm", "gnome-terminal", "xterm"] {
-        let mut proc = std::process::Command::new(term);
-        if term == "gnome-terminal" {
-            proc.args(["--", "sh", "-c", &cmd]);
-        } else {
-            proc.args(["-e", "sh", "-c", &cmd]);
-        }
-        if proc.spawn().is_ok() {
-            return format!("Opened shell via {term}");
-        }
-    }
-    format!("Run in terminal: {cmd}")
-}

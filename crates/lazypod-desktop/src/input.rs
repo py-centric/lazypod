@@ -7,12 +7,23 @@ use gpui::{Context, KeyDownEvent, MouseMoveEvent};
 
 use crate::app::LazypodDesktop;
 use crate::state::DragTarget;
+use crate::terminal::key_event_to_bytes;
 
 pub fn handle_key_down(
     app: &mut LazypodDesktop,
     event: &KeyDownEvent,
     cx: &mut Context<LazypodDesktop>,
 ) {
+    if app.state.terminal_focused {
+        if let Some(term) = &app.state.terminal {
+            if let Some(bytes) = key_event_to_bytes(event) {
+                term.write_bytes(&bytes);
+                cx.notify();
+            }
+            return;
+        }
+    }
+
     let key = event.keystroke.key.as_str();
     match key {
         "backspace" => {
@@ -51,6 +62,17 @@ pub fn handle_mouse_move(
         }
         DragTarget::InspectorResize { start_x, start_w } => {
             app.state.inspector_width = (start_w - (mx - start_x)).clamp(260.0, 760.0);
+            cx.notify();
+        }
+        DragTarget::TerminalResize { start_y, start_h } => {
+            let new_h = (start_h - (my - start_y)).clamp(150.0, 560.0);
+            app.state.terminal_height = new_h;
+            if let Some(term) = &mut app.state.terminal {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let rows = ((new_h - 44.0) / 15.0).max(6.0) as u16;
+                let cols = term.cols;
+                term.resize(cols, rows);
+            }
             cx.notify();
         }
         DragTarget::GraphNode {

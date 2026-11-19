@@ -8,6 +8,7 @@ mod graph_model;
 mod input;
 mod inspect_client;
 mod state;
+mod terminal;
 mod theme;
 mod views;
 

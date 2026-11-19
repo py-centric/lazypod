@@ -14,8 +14,9 @@ use lazypod_core::{ResourceAction, ResourceKind, ResourceRef};
 use crate::input;
 use crate::inspect_client;
 use crate::state::{DesktopState, DragTarget, NavSection, SelectedItem};
+use crate::terminal::TerminalSession;
 use crate::theme;
-use crate::views::{dashboard, graph, inspector, resources, sidebar, topbar};
+use crate::views::{dashboard, graph, inspector, resources, sidebar, terminal_pane, topbar};
 
 pub struct LazypodDesktop {
     pub state: DesktopState,
@@ -276,7 +277,38 @@ impl LazypodDesktop {
     }
 
     pub fn open_terminal_exec(&mut self, engine: &str, id: &str, cx: &mut Context<Self>) {
-        self.state.status_message = inspect_client::launch_terminal_exec(engine, id);
+        match TerminalSession::spawn(engine, id, 110, 16) {
+            Ok(session) => {
+                self.state.status_message = format!("Embedded shell opened: {}", session.title);
+                self.state.terminal = Some(session);
+                self.state.terminal_focused = true;
+                let rt = Arc::clone(&self.tokio_rt);
+                cx.spawn(async move |this, cx| loop {
+                    rt.spawn(async {
+                        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                    })
+                    .await
+                    .ok();
+                    let keep_going = this
+                        .update(cx, |this, cx| {
+                            if this.state.terminal.is_some() {
+                                cx.notify();
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                    if !keep_going {
+                        break;
+                    }
+                })
+                .detach();
+            }
+            Err(e) => {
+                self.state.status_message = format!("Shell error: {e}");
+            }
+        }
         cx.notify();
     }
 
@@ -370,11 +402,22 @@ impl Render for LazypodDesktop {
 
         let sidebar_w = st.sidebar_width;
         let sidebar_collapsed = st.sidebar_collapsed;
+        let has_terminal = st.terminal.is_some();
+        let term_h = st.terminal_height;
 
         div()
             .id("lazypod-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _ev, _win, cx| {
+                    if this.state.terminal_focused {
+                        this.state.terminal_focused = false;
+                        cx.notify();
+                    }
+                }),
+            )
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(
                 gpui::MouseButton::Left,
@@ -416,6 +459,30 @@ impl Render for LazypodDesktop {
                     .overflow_hidden()
                     .child(top_bar)
                     .child(main_area)
+                    .when(has_terminal, |col| {
+                        col.child(
+                            div()
+                                .id("terminal-splitter")
+                                .w_full()
+                                .h(px(5.0))
+                                .bg(theme::border())
+                                .hover(|s| s.bg(theme::accent()))
+                                .cursor_row_resize()
+                                .on_mouse_down(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(
+                                        move |this, ev: &gpui::MouseDownEvent, _win, _cx| {
+                                            this.state.active_drag =
+                                                Some(DragTarget::TerminalResize {
+                                                    start_y: ev.position.y.into(),
+                                                    start_h: term_h,
+                                                });
+                                        },
+                                    ),
+                                ),
+                        )
+                        .child(terminal_pane::render_terminal_pane(self, cx))
+                    })
                     .child(status_bar),
             )
     }

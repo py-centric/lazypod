@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/lazypod-core", "crates/lazypod-server"]
+members = ["crates/lazypod-core", "crates/lazypod-server", "crates/lazypod-desktop"]
 
 [workspace.dependencies]
 lazypod-core = { path = "crates/lazypod-core" }

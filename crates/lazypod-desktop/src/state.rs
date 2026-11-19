@@ -10,6 +10,7 @@ use lazypod_core::models::{
 };
 
 pub use crate::graph_model::{DependencyGraph, DragTarget};
+use crate::terminal::TerminalSession;
 pub use crate::theme::{format_bytes, fuzzy_match};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,6 +140,9 @@ pub struct DesktopState {
     pub inspect_raw: Option<String>,
     pub sidebar_width: f32,
     pub inspector_width: f32,
+    pub terminal: Option<TerminalSession>,
+    pub terminal_focused: bool,
+    pub terminal_height: f32,
     pub active_drag: Option<DragTarget>,
     pub graph: DependencyGraph,
     pub status_message: String,
@@ -190,6 +194,9 @@ impl Default for DesktopState {
             inspect_raw: None,
             sidebar_width: 220.0,
             inspector_width: 380.0,
+            terminal: None,
+            terminal_focused: false,
+            terminal_height: 260.0,
             active_drag: None,
             graph: DependencyGraph::new(),
             status_message: "Ready".to_owned(),

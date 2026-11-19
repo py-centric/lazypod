@@ -58,6 +58,10 @@ pub enum DragTarget {
         start_x: f32,
         start_w: f32,
     },
+    TerminalResize {
+        start_y: f32,
+        start_h: f32,
+    },
     GraphNode {
         id: String,
         start_mouse: (f32, f32),

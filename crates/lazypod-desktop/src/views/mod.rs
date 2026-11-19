@@ -9,4 +9,5 @@ pub mod inspector_config;
 pub mod resources;
 pub mod sidebar;
 pub mod storage_resources;
+pub mod terminal_pane;
 pub mod topbar;

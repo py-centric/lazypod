@@ -325,6 +325,14 @@ impl EngineClient for LocalEngines {
         super::local_images::prune_images(engines, all).await
     }
 
+    async fn prune_volumes(&self, engines: &[String]) -> Result<String> {
+        super::local_images::prune_volumes(engines).await
+    }
+
+    async fn prune_networks(&self, engines: &[String]) -> Result<String> {
+        super::local_images::prune_networks(engines).await
+    }
+
     async fn tag_image(&self, engine: &str, image_id: &str, target_tag: &str) -> Result<()> {
         super::local_images::tag_image(engine, image_id, target_tag).await
     }

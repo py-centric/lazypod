@@ -18,6 +18,10 @@ pub enum PendingAction {
     PruneDangling,
     /// Prune all unused images across all active engines.
     PruneAll,
+    /// Prune unused volumes across all active engines.
+    PruneVolumes,
+    /// Prune unused networks across all active engines.
+    PruneNetworks,
 }
 
 impl Tab {
@@ -134,6 +138,25 @@ impl DashboardSort {
             Self::Volumes => "VOL",
         }
     }
+}
+
+/// Case-insensitive fuzzy subsequence matcher (`"pydb"` matches `"pycentric-dev-db-1"`).
+#[must_use]
+pub fn fuzzy_match(query: &str, text: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return true;
+    }
+    let mut q_chars = q.chars().flat_map(char::to_lowercase).peekable();
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        if q_chars.peek() == Some(&ch) {
+            q_chars.next();
+            if q_chars.peek().is_none() {
+                return true;
+            }
+        }
+    }
+    q_chars.peek().is_none()
 }
 
 #[cfg(test)]

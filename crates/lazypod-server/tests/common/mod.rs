@@ -57,6 +57,10 @@ impl lazypod_core::engine::EngineClient for FixedAttributionEngine {
             name: Some("fixed".into()),
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: Self::TAG.into(),
         }])
     }

@@ -44,6 +44,12 @@ pub(super) fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
                 match action {
                     PendingAction::PruneDangling => dispatcher::trigger_prune_images(app, false),
                     PendingAction::PruneAll => dispatcher::trigger_prune_images(app, true),
+                    PendingAction::PruneVolumes => {
+                        crate::app::stats_dispatcher::trigger_prune_volumes(app);
+                    }
+                    PendingAction::PruneNetworks => {
+                        crate::app::stats_dispatcher::trigger_prune_networks(app);
+                    }
                     PendingAction::Resource(resource_action) => {
                         dispatcher::execute_resource_action(
                             app,
@@ -62,6 +68,12 @@ pub(super) fn handle_confirmation_keys(app: &mut App, code: KeyCode) {
                 match action {
                     PendingAction::PruneDangling => dispatcher::trigger_prune_images(app, false),
                     PendingAction::PruneAll => dispatcher::trigger_prune_images(app, true),
+                    PendingAction::PruneVolumes => {
+                        crate::app::stats_dispatcher::trigger_prune_volumes(app);
+                    }
+                    PendingAction::PruneNetworks => {
+                        crate::app::stats_dispatcher::trigger_prune_networks(app);
+                    }
                     PendingAction::Resource(resource_action) => {
                         let related = app.get_related_resources(&resource_type, &id);
                         for (r_type, r_engine, r_id) in related {
@@ -133,6 +145,9 @@ pub(super) fn handle_logs_focused_keys(app: &mut App, code: KeyCode) {
                 }
             }
         }
+        KeyCode::Char('/') => {
+            app.is_filtering = true;
+        }
         _ => {}
     }
 }
@@ -159,6 +174,9 @@ pub(super) fn handle_filter_keys(app: &mut App, code: KeyCode) {
 pub(super) fn handle_dashboard_keys(app: &mut App, code: KeyCode) {
     match code {
         KeyCode::Char('q') => app.should_quit = true,
+        KeyCode::Char('/') => {
+            app.is_filtering = true;
+        }
         KeyCode::Char('b' | 'B') | KeyCode::Esc => {
             app.show_dashboard = false;
         }
@@ -314,8 +332,30 @@ pub(super) fn handle_main_keys(app: &mut App, code: KeyCode) {
                 ));
                 app.show_confirmation = true;
             }
+            Tab::Volumes => {
+                app.pending_action = Some((
+                    Tab::Volumes,
+                    "all".into(),
+                    "volumes".into(),
+                    PendingAction::PruneVolumes,
+                ));
+                app.show_confirmation = true;
+            }
+            Tab::Networks => {
+                app.pending_action = Some((
+                    Tab::Networks,
+                    "all".into(),
+                    "networks".into(),
+                    PendingAction::PruneNetworks,
+                ));
+                app.show_confirmation = true;
+            }
             _ => {}
         },
+        KeyCode::Char('o' | 'O') => {
+            app.filter_orphaned = !app.filter_orphaned;
+            app.selected_index = 0;
+        }
         KeyCode::Char('X') => {
             if matches!(app.active_tab, Tab::Images) {
                 app.pending_action = Some((
@@ -332,6 +372,8 @@ pub(super) fn handle_main_keys(app: &mut App, code: KeyCode) {
                 app.filter_dangling_images = !app.filter_dangling_images;
                 app.selected_index = 0;
                 dispatcher::trigger_fetch_logs(app);
+            } else {
+                app.is_filtering = true;
             }
         }
         KeyCode::Char('t') => {

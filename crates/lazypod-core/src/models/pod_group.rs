@@ -151,6 +151,10 @@ mod tests {
             name: None,
             ports: None,
             pod_id: pod_id.map(String::from),
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "podman".to_string(),
         }
     }

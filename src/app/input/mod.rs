@@ -72,15 +72,15 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
-    // 10. Focused logs navigation keys
-    if app.logs_focused {
-        navigation::handle_logs_focused_keys(app, key.code);
+    // 9b. Live fuzzy filter input (works in panels, logs, and dashboard)
+    if app.is_filtering {
+        navigation::handle_filter_keys(app, key.code);
         return;
     }
 
-    // 10a. Live resource filter input
-    if app.is_filtering {
-        navigation::handle_filter_keys(app, key.code);
+    // 10. Focused logs navigation keys
+    if app.logs_focused {
+        navigation::handle_logs_focused_keys(app, key.code);
         return;
     }
 

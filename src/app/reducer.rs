@@ -32,6 +32,9 @@ impl App {
                 }
                 self.stats_snapshot = snapshot;
             }
+            Action::VolumeSizesUpdated(sizes) => {
+                self.volume_sizes = sizes;
+            }
             Action::Core(CoreEvent::Snapshot {
                 running,
                 stopped,
@@ -62,6 +65,7 @@ impl App {
                 self.load_current_index();
                 dispatcher::trigger_fetch_logs(self);
                 stats_dispatcher::trigger_refresh_stats(self);
+                stats_dispatcher::trigger_volume_sizes(self);
             }
             Action::Core(CoreEvent::LogsRefreshed { logs }) => {
                 self.container_logs = logs;

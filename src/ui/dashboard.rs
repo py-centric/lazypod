@@ -245,7 +245,17 @@ fn draw_pod_container_table(f: &mut Frame, app: &App, area: Rect, theme: Theme) 
     .style(header_style)
     .height(1);
 
-    let mut pods: Vec<_> = app.stats_snapshot.pods.iter().collect();
+    let mut pods: Vec<_> = app
+        .stats_snapshot
+        .pods
+        .iter()
+        .filter(|p| {
+            crate::app::state::fuzzy_match(&app.filter_query, &p.pod_name)
+                || p.containers
+                    .iter()
+                    .any(|c| crate::app::state::fuzzy_match(&app.filter_query, &c.name))
+        })
+        .collect();
     sort_pods(&mut pods, app.dashboard_sort, app.dashboard_sort_desc);
 
     let mut rows: Vec<Row> = Vec::new();
@@ -306,7 +316,12 @@ fn draw_pod_container_table(f: &mut Frame, app: &App, area: Rect, theme: Theme) 
                     .add_modifier(Modifier::BOLD),
             ),
         );
-        let mut ungrouped: Vec<_> = app.stats_snapshot.ungrouped_containers.iter().collect();
+        let mut ungrouped: Vec<_> = app
+            .stats_snapshot
+            .ungrouped_containers
+            .iter()
+            .filter(|c| crate::app::state::fuzzy_match(&app.filter_query, &c.name))
+            .collect();
         sort_containers(&mut ungrouped, app.dashboard_sort, app.dashboard_sort_desc);
         for c in ungrouped {
             rows.push(container_row(

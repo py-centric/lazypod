@@ -50,9 +50,9 @@ pub fn draw_details(f: &mut Frame, app: &mut App, area: Rect) {
         f.render_widget(List::new(history_items).block(history_block), chunks[1]);
     } else {
         let log_title = if app.logs_focused {
-            " Logs [FOCUSED] (j/k: scroll, y/c: copy, x: exec, Esc/h: back) "
+            " Logs [FOCUSED] (j/k: scroll, /: fuzzy filter, y/c: copy, x: exec, Esc/h: back) "
         } else {
-            " Logs (l/click to focus) "
+            " Logs (l/click to focus, /: filter) "
         };
         let logs_block = theme.block(log_title, app.logs_focused);
 
@@ -64,6 +64,7 @@ pub fn draw_details(f: &mut Frame, app: &mut App, area: Rect) {
         } else {
             app.container_logs
                 .iter()
+                .filter(|l| crate::app::state::fuzzy_match(&app.filter_query, l))
                 .map(|l| ListItem::new(colorize_log_line(l, theme)))
                 .collect()
         };
@@ -232,20 +233,32 @@ fn build_details_lines(app: &App, theme: Theme) -> Vec<Line<'static>> {
             lines
         }),
         Tab::Volumes => app.volumes.get(app.selected_index).map(|v| {
-            vec![
+            let size_str = app
+                .volume_sizes
+                .get(&v.name)
+                .map_or_else(|| "Measuring...".to_owned(), |&b| format_bytes(b));
+            let users = app.volume_users(&v.name);
+            let mut lines = vec![
                 kv_line("Name", &v.name, theme.text, theme),
+                kv_line("Size", size_str, theme.warning, theme),
                 kv_line("Driver", &v.driver, theme.muted, theme),
                 kv_line("Mountpoint", &v.mountpoint, theme.text, theme),
                 kv_line("Engine", &v.engine, theme.podman, theme),
-            ]
+            ];
+            append_used_by_lines(&mut lines, &users, true, theme);
+            lines
         }),
         Tab::Networks => app.networks.get(app.selected_index).map(|n| {
-            vec![
+            let users = app.network_users(&n.name);
+            let is_orphan = app.is_network_orphaned(n);
+            let mut lines = vec![
                 kv_line("Name", &n.name, theme.text, theme),
                 kv_line("ID", &n.id, theme.muted, theme),
                 kv_line("Driver", &n.driver, theme.text, theme),
                 kv_line("Engine", &n.engine, theme.podman, theme),
-            ]
+            ];
+            append_used_by_lines(&mut lines, &users, is_orphan, theme);
+            lines
         }),
         Tab::Pods => app.pods.get(app.selected_index).map(|p| {
             let mut lines = vec![
@@ -353,4 +366,33 @@ fn colorize_log_line(line: &str, theme: Theme) -> Line<'static> {
         theme.text
     };
     Line::from(Span::styled(line.to_owned(), Style::default().fg(color)))
+}
+
+fn append_used_by_lines(
+    lines: &mut Vec<Line<'static>>,
+    users: &[String],
+    is_orphan: bool,
+    theme: Theme,
+) {
+    if users.is_empty() {
+        let label = if is_orphan {
+            "None (Orphaned - press P to prune)"
+        } else {
+            "None (Built-in)"
+        };
+        let color = if is_orphan {
+            theme.warning
+        } else {
+            theme.muted
+        };
+        lines.push(kv_line("Used by", label, color, theme));
+    } else {
+        lines.push(kv_line("Used by", "", theme.accent, theme));
+        for user in users {
+            lines.push(Line::from(Span::styled(
+                format!("  • {user}"),
+                Style::default().fg(theme.running),
+            )));
+        }
+    }
 }

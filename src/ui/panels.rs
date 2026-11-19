@@ -1,7 +1,8 @@
 // Copyright (C) 2026 lazypod contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Left-hand resource list panels with PyCentric Obsidian Dark theming and live filtering.
+//! Left-hand resource list panels with PyCentric Obsidian Dark theming,
+//! fuzzy search, resource sizes, and orphaned volume/network/image badges.
 
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
@@ -11,7 +12,8 @@ use ratatui::{
     Frame,
 };
 
-use crate::app::{App, Tab};
+use crate::app::{state::fuzzy_match, App, Tab};
+use crate::ui::dashboard_format::format_bytes;
 use crate::ui::theme::Theme;
 
 /// Render all 6 resource panels in the left column.
@@ -43,8 +45,25 @@ pub fn draw_panels(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 fn matches_filter(app: &App, text: &str) -> bool {
-    let q = app.filter_query.trim();
-    q.is_empty() || text.to_ascii_lowercase().contains(&q.to_ascii_lowercase())
+    fuzzy_match(&app.filter_query, text)
+}
+
+fn container_mem_bytes(app: &App, engine: &str, id: &str, name: &str) -> Option<u64> {
+    let trimmed = name.trim_start_matches('/');
+    app.stats_snapshot
+        .pods
+        .iter()
+        .flat_map(|p| p.containers.iter())
+        .chain(app.stats_snapshot.ungrouped_containers.iter())
+        .find(|s| {
+            s.engine == engine
+                && s.mem_used_bytes > 0
+                && (s.id == id
+                    || id.starts_with(&s.id)
+                    || s.id.starts_with(id)
+                    || s.name.trim_start_matches('/') == trimmed)
+        })
+        .map(|s| s.mem_used_bytes)
 }
 
 fn build_panel_list(
@@ -76,7 +95,10 @@ pub fn prepare_running_list(app: &App) -> (List<'static>, ListState) {
             let names = c.get_names();
             let name = names.first().map_or("Unknown", String::as_str);
             let short_id = &c.id[..std::cmp::min(12, c.id.len())];
-            let label = format!("{name} ({short_id})");
+            let mem_tag = container_mem_bytes(app, &c.engine, &c.id, name)
+                .map(|b| format!(" [{}]", format_bytes(b)))
+                .unwrap_or_default();
+            let label = format!("{name} ({short_id}){mem_tag}");
             matches_filter(app, &label).then(|| {
                 ListItem::new(Line::from(vec![
                     theme.engine_badge(&c.engine),
@@ -142,10 +164,16 @@ pub fn prepare_image_list(app: &App) -> (List<'static>, ListState) {
                 || img.id[..std::cmp::min(12, img.id.len())].to_string(),
                 Clone::clone,
             );
-            let display_name = if img.is_dangling() {
-                format!("{base} [dangling]")
+            let size_str = img.get_size_str();
+            let size_tag = if size_str.is_empty() || size_str == "0 B" {
+                String::new()
             } else {
-                base
+                format!(" [{size_str}]")
+            };
+            let display_name = if img.is_dangling() {
+                format!("{base}{size_tag} [dangling]")
+            } else {
+                format!("{base}{size_tag}")
             };
             matches_filter(app, &display_name).then(|| {
                 ListItem::new(Line::from(vec![
@@ -158,7 +186,7 @@ pub fn prepare_image_list(app: &App) -> (List<'static>, ListState) {
 
     let count = items.len();
     let total = app.images.len();
-    let title = if app.filter_dangling_images {
+    let title = if app.filter_dangling_images || app.filter_orphaned {
         format!(" Images [Dangling] ({count}/{total}) ")
     } else {
         format!(" Images ({count}) ")
@@ -173,24 +201,41 @@ pub fn prepare_volume_list(app: &App) -> (List<'static>, ListState) {
     let items: Vec<ListItem> = app
         .volumes
         .iter()
+        .filter(|v| !app.filter_orphaned || app.is_volume_orphaned(v))
         .filter(|v| matches_filter(app, &v.name))
         .map(|v| {
-            ListItem::new(Line::from(vec![
+            let size_tag = app
+                .volume_sizes
+                .get(&v.name)
+                .map(|&b| format!(" [{}]", format_bytes(b)))
+                .unwrap_or_default();
+            let orphan_tag = if app.is_volume_orphaned(v) {
+                " [orphaned]"
+            } else {
+                ""
+            };
+            let mut spans = vec![
                 theme.engine_badge(&v.engine),
-                Span::styled(v.name.clone(), Style::default().fg(theme.text)),
-            ]))
+                Span::styled(
+                    format!("{}{size_tag}", v.name),
+                    Style::default().fg(theme.text),
+                ),
+            ];
+            if !orphan_tag.is_empty() {
+                spans.push(Span::styled(orphan_tag, Style::default().fg(theme.warning)));
+            }
+            ListItem::new(Line::from(spans))
         })
         .collect();
 
     let count = items.len();
+    let title = if app.filter_orphaned {
+        format!(" Volumes [Orphaned] ({count}/{}) ", app.volumes.len())
+    } else {
+        format!(" Volumes ({count}) ")
+    };
     let active = matches!(app.active_tab, Tab::Volumes) && !app.logs_focused;
-    build_panel_list(
-        items,
-        format!(" Volumes ({count}) "),
-        active,
-        app.selected_index,
-        theme,
-    )
+    build_panel_list(items, title, active, app.selected_index, theme)
 }
 
 #[must_use]
@@ -199,24 +244,33 @@ pub fn prepare_network_list(app: &App) -> (List<'static>, ListState) {
     let items: Vec<ListItem> = app
         .networks
         .iter()
+        .filter(|n| !app.filter_orphaned || app.is_network_orphaned(n))
         .filter(|n| matches_filter(app, &n.name))
         .map(|n| {
-            ListItem::new(Line::from(vec![
+            let orphan_tag = if app.is_network_orphaned(n) {
+                " [orphaned]"
+            } else {
+                ""
+            };
+            let mut spans = vec![
                 theme.engine_badge(&n.engine),
                 Span::styled(n.name.clone(), Style::default().fg(theme.text)),
-            ]))
+            ];
+            if !orphan_tag.is_empty() {
+                spans.push(Span::styled(orphan_tag, Style::default().fg(theme.warning)));
+            }
+            ListItem::new(Line::from(spans))
         })
         .collect();
 
     let count = items.len();
+    let title = if app.filter_orphaned {
+        format!(" Networks [Orphaned] ({count}/{}) ", app.networks.len())
+    } else {
+        format!(" Networks ({count}) ")
+    };
     let active = matches!(app.active_tab, Tab::Networks) && !app.logs_focused;
-    build_panel_list(
-        items,
-        format!(" Networks ({count}) "),
-        active,
-        app.selected_index,
-        theme,
-    )
+    build_panel_list(items, title, active, app.selected_index, theme)
 }
 
 #[must_use]

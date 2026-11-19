@@ -41,6 +41,12 @@ pub trait EngineClient: Send + Sync {
     async fn get_container_inspect(&self, engine: &str, id: &str) -> Result<String>;
     async fn configure_registries(&self, registries_csv: &str) -> Result<()>;
     async fn prune_images(&self, engines: &[String], all: bool) -> Result<String>;
+    async fn prune_volumes(&self, _engines: &[String]) -> Result<String> {
+        Ok(String::new())
+    }
+    async fn prune_networks(&self, _engines: &[String]) -> Result<String> {
+        Ok(String::new())
+    }
     async fn tag_image(&self, engine: &str, image_id: &str, target_tag: &str) -> Result<()>;
     async fn get_image_history(&self, engine: &str, image_id: &str) -> Result<Vec<String>>;
 }

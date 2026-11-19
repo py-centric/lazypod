@@ -58,6 +58,10 @@ mod tests {
             name: Some("name_entry".into()),
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         assert_eq!(c.get_names(), vec!["name_entry"]);
@@ -85,6 +89,10 @@ mod tests {
             name: None,
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         assert_eq!(c.get_command(), "ls -l");
@@ -109,6 +117,10 @@ mod tests {
             name: None,
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         assert_eq!(c.get_status_str(), "");
@@ -128,6 +140,10 @@ mod tests {
             name: None,
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         assert!(c.is_running());
@@ -162,6 +178,10 @@ mod tests {
                 { "IP": "0.0.0.0", "PrivatePort": 80, "PublicPort": 8080, "Type": "tcp" }
             ])),
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         let ports = c.get_ports();
@@ -188,6 +208,10 @@ mod tests {
             name: None,
             ports: Some(serde_json::Value::String("0.0.0.0:8080->80/tcp".into())),
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         let ports2 = c2.get_ports();
@@ -216,6 +240,10 @@ mod tests {
                 "0.0.0.0:8080->80/tcp, :::9090->9090/tcp".into(),
             )),
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         let ports3 = c3.get_ports();
@@ -235,6 +263,10 @@ mod tests {
             name: None,
             ports: Some(serde_json::Value::String("80/tcp".into())),
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         let ports4 = c4.get_ports();
@@ -254,6 +286,10 @@ mod tests {
             name: None,
             ports: None,
             pod_id: None,
+            pod_name: None,
+            mounts: None,
+            networks: None,
+            size: None,
             engine: "test".into(),
         };
         assert!(c5.get_ports().is_empty());

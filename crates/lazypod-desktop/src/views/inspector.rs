@@ -196,6 +196,19 @@ pub fn render_inspector(
             st.inspect_raw.as_ref(),
             &mut detail_rows,
         );
+    } else {
+        detail_rows.push(
+            div()
+                .p_3()
+                .rounded_md()
+                .bg(theme::bg_base())
+                .border_1()
+                .border_color(theme::border())
+                .text_xs()
+                .text_color(theme::muted())
+                .child("Select any Pod, Container, Image, Volume, Network, or Graph node to inspect its configuration, resource usage, and live logs.")
+                .into_any_element(),
+        );
     }
 
     div()
@@ -213,6 +226,7 @@ pub fn render_inspector(
                 .flex()
                 .items_center()
                 .justify_between()
+                .flex_shrink_0()
                 .child(
                     div()
                         .text_xs()
@@ -228,6 +242,7 @@ pub fn render_inspector(
                             .py_0p5()
                             .rounded_sm()
                             .bg(theme::bg_elevated())
+                            .hover(|s| s.text_color(theme::text()))
                             .text_xs()
                             .text_color(theme::muted())
                             .cursor_pointer()

@@ -12,8 +12,21 @@ pub(super) fn kv(k: &str, v: String) -> gpui::AnyElement {
         .flex()
         .gap_2()
         .text_xs()
-        .child(div().text_color(theme::muted()).child(format!("{k}:")))
-        .child(div().text_color(theme::text()).child(v))
+        .child(
+            div()
+                .min_w(gpui::px(88.0))
+                .flex_shrink_0()
+                .text_color(theme::muted())
+                .child(format!("{k}:")),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_color(theme::text())
+                .child(v),
+        )
         .into_any_element()
 }
 

@@ -106,6 +106,8 @@ pub fn render_sidebar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
+                .min_h_0()
                 .gap_1()
                 .child(
                     div()
@@ -113,11 +115,14 @@ pub fn render_sidebar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
                         .flex()
                         .items_center()
                         .justify_between()
-                        .px_3()
+                        .px_2p5()
                         .py_2()
                         .mb_2()
                         .rounded_md()
                         .bg(theme::bg_base())
+                        .border_1()
+                        .border_color(theme::border())
+                        .hover(|s| s.border_color(theme::accent()))
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _ev, _win, cx| {
                             this.state.sidebar_collapsed = !this.state.sidebar_collapsed;
@@ -141,13 +146,25 @@ pub fn render_sidebar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
                                 .child(if st.sidebar_collapsed { ">" } else { "<" }),
                         ),
                 )
-                .children(nav_items),
+                .child(
+                    div()
+                        .id("sidebar-nav-scroll")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .gap_1()
+                        .overflow_y_scroll()
+                        .children(nav_items),
+                ),
         )
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap_2()
+                .pt_2()
+                .border_t_1()
+                .border_color(theme::border())
                 .child(
                     div()
                         .id("cycle-engine")
@@ -157,6 +174,7 @@ pub fn render_sidebar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
                         .bg(theme::bg_elevated())
                         .border_1()
                         .border_color(theme::border())
+                        .hover(|s| s.border_color(theme::pod()))
                         .text_xs()
                         .text_color(theme::pod())
                         .cursor_pointer()

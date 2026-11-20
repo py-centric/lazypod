@@ -111,6 +111,7 @@ pub(super) fn container_stats_row(
         .id(SharedString::from(format!("cstat-{}-{}", c.engine, c.id)))
         .flex()
         .items_center()
+        .gap_2()
         .w_full()
         .px_3()
         .py_1()
@@ -125,41 +126,44 @@ pub(super) fn container_stats_row(
         } else {
             theme::bg_surface()
         })
+        .hover(|s| s.border_color(theme::accent()))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _ev, _win, cx| {
             this.select_resource(SelectedItem::Container(cid.clone()), &engine, cx);
         }))
         .child(
             div()
-                .w(px(240.0))
+                .flex_1()
+                .min_w(px(160.0))
+                .overflow_hidden()
                 .text_xs()
                 .text_color(theme::text())
                 .child(label),
         )
         .child(
             div()
-                .w(px(90.0))
+                .w(px(80.0))
                 .text_xs()
                 .text_color(theme::status_color(&c.status))
                 .child(c.status.clone()),
         )
         .child(
             div()
-                .w(px(80.0))
+                .w(px(68.0))
                 .text_xs()
                 .text_color(theme::usage_color(c.cpu_percent))
                 .child(format!("{:.1}%", c.cpu_percent)),
         )
         .child(
             div()
-                .w(px(150.0))
+                .w(px(132.0))
                 .text_xs()
                 .text_color(theme::text())
                 .child(mem_str),
         )
         .child(
             div()
-                .w(px(150.0))
+                .w(px(120.0))
                 .text_xs()
                 .text_color(theme::muted())
                 .child(format!(
@@ -170,7 +174,7 @@ pub(super) fn container_stats_row(
         )
         .child(
             div()
-                .w(px(150.0))
+                .w(px(120.0))
                 .text_xs()
                 .text_color(theme::muted())
                 .child(format!(
@@ -181,14 +185,15 @@ pub(super) fn container_stats_row(
         )
         .child(
             div()
-                .w(px(60.0))
+                .w(px(48.0))
                 .text_xs()
                 .text_color(theme::text())
                 .child(format!("{}", c.pids)),
         )
         .child(
             div()
-                .w(px(140.0))
+                .w(px(110.0))
+                .overflow_hidden()
                 .text_xs()
                 .text_color(theme::muted())
                 .child(vols),

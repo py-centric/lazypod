@@ -1,7 +1,7 @@
 // Copyright (C) 2026 lazypod contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Dependency graph data model and layered auto-layout for Pods, Containers, Images, Volumes, and Networks.
+//! Dependency graph data model, filters, and clustered layout for Pods, Containers, Images, Volumes, and Networks.
 
 use std::collections::{HashMap, HashSet};
 
@@ -37,6 +37,8 @@ pub struct GraphNode {
     pub kind: NodeKind,
     pub label: String,
     pub subtitle: String,
+    pub is_running: bool,
+    pub is_infra: bool,
     pub x: f32,
     pub y: f32,
 }
@@ -73,10 +75,39 @@ pub enum DragTarget {
     },
 }
 
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone)]
+pub struct GraphFilters {
+    pub running_only: bool,
+    pub hide_infra: bool,
+    pub connected_only: bool,
+    pub show_pods: bool,
+    pub show_containers: bool,
+    pub show_images: bool,
+    pub show_volumes: bool,
+    pub show_networks: bool,
+}
+
+impl Default for GraphFilters {
+    fn default() -> Self {
+        Self {
+            running_only: true,
+            hide_infra: true,
+            connected_only: false,
+            show_pods: true,
+            show_containers: true,
+            show_images: false,
+            show_volumes: true,
+            show_networks: true,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
+    pub filters: GraphFilters,
     pub pan: (f32, f32),
     pub zoom: f32,
 }
@@ -87,12 +118,13 @@ impl DependencyGraph {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
-            pan: (24.0, 24.0),
+            filters: GraphFilters::default(),
+            pan: (32.0, 24.0),
             zoom: 1.0,
         }
     }
 
-    /// Rebuild nodes and edges from current engine inventory, preserving user-dragged coordinates.
+    /// Rebuild nodes and edges with pod-clustered layout, preserving user-dragged coordinates.
     #[allow(
         clippy::too_many_arguments,
         clippy::too_many_lines,
@@ -116,153 +148,117 @@ impl DependencyGraph {
         } else {
             HashMap::new()
         };
-
-        let mut nodes = Vec::new();
-        let mut edges = Vec::new();
-        let mut seen_nodes = HashSet::new();
-
         let place = |id: &str, def_x: f32, def_y: f32| -> (f32, f32) {
             old_pos.get(id).copied().unwrap_or((def_x, def_y))
         };
 
-        // Column 0: Pods
-        for (i, p) in pods.iter().enumerate() {
-            let nid = format!("pod:{}", p.id);
-            let (x, y) = place(&nid, 20.0, 20.0 + (i as f32) * 92.0);
-            seen_nodes.insert(nid.clone());
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        let all_ctrs: Vec<&Container> = running.iter().chain(stopped.iter()).collect();
+        let mut placed_ctrs: HashSet<String> = HashSet::new();
+        let mut row_y = 20.0_f32;
+
+        // Clustered Pod -> Member Containers layout so Pod edges are horizontal and clean.
+        for p in pods {
+            let pod_nid = format!("pod:{}", p.id);
+            let pod_running = p.status.eq_ignore_ascii_case("running");
+            let members: Vec<&Container> = all_ctrs
+                .iter()
+                .copied()
+                .filter(|c| {
+                    c.pod_id.as_deref() == Some(p.id.as_str())
+                        || c.pod_name.as_deref() == Some(p.name.as_str())
+                })
+                .collect();
+
+            let cluster_start_y = row_y;
+            let (px, py) = place(&pod_nid, 20.0, cluster_start_y);
             nodes.push(GraphNode {
-                id: nid,
+                id: pod_nid.clone(),
                 raw_id: p.id.clone(),
                 engine: p.engine.clone(),
                 kind: NodeKind::Pod,
                 label: p.name.clone(),
                 subtitle: format!("{} · {}", p.engine, p.status),
-                x,
-                y,
+                is_running: pod_running,
+                is_infra: false,
+                x: px,
+                y: py,
             });
+
+            if members.is_empty() {
+                row_y += 84.0;
+            } else {
+                for c in members {
+                    let cname = c
+                        .get_names()
+                        .into_iter()
+                        .next()
+                        .unwrap_or_else(|| c.id[..std::cmp::min(12, c.id.len())].to_owned());
+                    let c_nid = format!("ctr:{}", c.id);
+                    placed_ctrs.insert(c.id.clone());
+                    let (cx, cy) = place(&c_nid, 340.0, row_y);
+                    row_y += 84.0;
+                    nodes.push(GraphNode {
+                        id: c_nid.clone(),
+                        raw_id: c.id.clone(),
+                        engine: c.engine.clone(),
+                        kind: NodeKind::Container,
+                        is_infra: cname.ends_with("-infra"),
+                        label: cname,
+                        subtitle: format!("{} · {}", c.engine, c.get_state_str()),
+                        is_running: c.is_running(),
+                        x: cx,
+                        y: cy,
+                    });
+                    edges.push(GraphEdge {
+                        from: pod_nid.clone(),
+                        to: c_nid,
+                        kind: NodeKind::Pod,
+                    });
+                }
+            }
         }
 
-        // Column 1: Containers
-        let all_ctrs: Vec<&Container> = running.iter().chain(stopped.iter()).collect();
-        for (i, c) in all_ctrs.iter().enumerate() {
+        // Standalone containers (not inside any pod)
+        for c in &all_ctrs {
+            if placed_ctrs.contains(&c.id) {
+                continue;
+            }
             let cname = c
                 .get_names()
                 .into_iter()
                 .next()
                 .unwrap_or_else(|| c.id[..std::cmp::min(12, c.id.len())].to_owned());
-            let nid = format!("ctr:{}", c.id);
-            let (x, y) = place(&nid, 290.0, 20.0 + (i as f32) * 86.0);
-            seen_nodes.insert(nid.clone());
+            let c_nid = format!("ctr:{}", c.id);
+            let (cx, cy) = place(&c_nid, 340.0, row_y);
+            row_y += 84.0;
             nodes.push(GraphNode {
-                id: nid.clone(),
+                id: c_nid,
                 raw_id: c.id.clone(),
                 engine: c.engine.clone(),
                 kind: NodeKind::Container,
+                is_infra: cname.ends_with("-infra"),
                 label: cname,
                 subtitle: format!("{} · {}", c.engine, c.get_state_str()),
-                x,
-                y,
+                is_running: c.is_running(),
+                x: cx,
+                y: cy,
             });
-
-            if let Some(pid) = &c.pod_id {
-                let pod_nid = format!("pod:{pid}");
-                if seen_nodes.contains(&pod_nid) {
-                    edges.push(GraphEdge {
-                        from: pod_nid,
-                        to: nid.clone(),
-                        kind: NodeKind::Pod,
-                    });
-                }
-            } else if let Some(pname) = &c.pod_name {
-                if let Some(p) = pods.iter().find(|p| &p.name == pname) {
-                    edges.push(GraphEdge {
-                        from: format!("pod:{}", p.id),
-                        to: nid.clone(),
-                        kind: NodeKind::Pod,
-                    });
-                }
-            }
         }
 
-        // Column 2: Images, Volumes, Networks (only connected or all if small)
+        // Column 2: Networks & Volumes
         let mut col2_y = 20.0_f32;
-        for img in images {
-            let iname = img
-                .get_names()
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| img.id[..std::cmp::min(12, img.id.len())].to_owned());
-            let used_by: Vec<String> = all_ctrs
-                .iter()
-                .filter(|c| c.image == iname || c.image == img.id)
-                .map(|c| format!("ctr:{}", c.id))
-                .collect();
-            if used_by.is_empty() && images.len() > 12 {
-                continue;
-            }
-            let nid = format!("img:{}", img.id);
-            let (x, y) = place(&nid, 580.0, col2_y);
-            col2_y += 78.0;
-            nodes.push(GraphNode {
-                id: nid.clone(),
-                raw_id: img.id.clone(),
-                engine: img.engine.clone(),
-                kind: NodeKind::Image,
-                label: iname,
-                subtitle: img.get_size_str(),
-                x,
-                y,
-            });
-            for c_nid in used_by {
-                edges.push(GraphEdge {
-                    from: c_nid,
-                    to: nid.clone(),
-                    kind: NodeKind::Image,
-                });
-            }
-        }
-
-        for v in volumes {
-            let nid = format!("vol:{}", v.name);
-            let (x, y) = place(&nid, 580.0, col2_y);
-            col2_y += 78.0;
-            nodes.push(GraphNode {
-                id: nid.clone(),
-                raw_id: v.name.clone(),
-                engine: v.engine.clone(),
-                kind: NodeKind::Volume,
-                label: v.name.clone(),
-                subtitle: v.driver.clone(),
-                x,
-                y,
-            });
-            for c in &all_ctrs {
-                if c.get_mounts().iter().any(|m| m.contains(&v.name)) {
-                    edges.push(GraphEdge {
-                        from: format!("ctr:{}", c.id),
-                        to: nid.clone(),
-                        kind: NodeKind::Volume,
-                    });
-                }
-            }
-        }
-
         for n in networks {
             let nid = format!("net:{}", n.id);
-            let (x, y) = place(&nid, 580.0, col2_y);
-            col2_y += 78.0;
-            nodes.push(GraphNode {
-                id: nid.clone(),
-                raw_id: n.id.clone(),
-                engine: n.engine.clone(),
-                kind: NodeKind::Network,
-                label: n.name.clone(),
-                subtitle: n.driver.clone(),
-                x,
-                y,
-            });
+            let (x, y) = place(&nid, 680.0, col2_y);
+            col2_y += 84.0;
+            let mut active = false;
             for c in &all_ctrs {
                 if c.get_networks().iter().any(|net| net == &n.name) {
+                    if c.is_running() {
+                        active = true;
+                    }
                     edges.push(GraphEdge {
                         from: format!("ctr:{}", c.id),
                         to: nid.clone(),
@@ -270,6 +266,87 @@ impl DependencyGraph {
                     });
                 }
             }
+            nodes.push(GraphNode {
+                id: nid,
+                raw_id: n.id.clone(),
+                engine: n.engine.clone(),
+                kind: NodeKind::Network,
+                label: n.name.clone(),
+                subtitle: format!("{} · {}", n.engine, n.driver),
+                is_running: active,
+                is_infra: false,
+                x,
+                y,
+            });
+        }
+
+        for v in volumes {
+            let nid = format!("vol:{}", v.name);
+            let (x, y) = place(&nid, 680.0, col2_y);
+            col2_y += 84.0;
+            let mut active = false;
+            for c in &all_ctrs {
+                if c.get_mounts().iter().any(|m| m.contains(&v.name)) {
+                    if c.is_running() {
+                        active = true;
+                    }
+                    edges.push(GraphEdge {
+                        from: format!("ctr:{}", c.id),
+                        to: nid.clone(),
+                        kind: NodeKind::Volume,
+                    });
+                }
+            }
+            nodes.push(GraphNode {
+                id: nid,
+                raw_id: v.name.clone(),
+                engine: v.engine.clone(),
+                kind: NodeKind::Volume,
+                label: v.name.clone(),
+                subtitle: format!("{} · {}", v.engine, v.driver),
+                is_running: active,
+                is_infra: false,
+                x,
+                y,
+            });
+        }
+
+        // Column 3: Images
+        let mut col3_y = 20.0_f32;
+        for img in images {
+            let iname = img
+                .get_names()
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| img.id[..std::cmp::min(12, img.id.len())].to_owned());
+            let nid = format!("img:{}", img.id);
+            let (x, y) = place(&nid, 1000.0, col3_y);
+            col3_y += 84.0;
+            let mut active = false;
+            for c in &all_ctrs {
+                if c.image == iname || c.image == img.id {
+                    if c.is_running() {
+                        active = true;
+                    }
+                    edges.push(GraphEdge {
+                        from: format!("ctr:{}", c.id),
+                        to: nid.clone(),
+                        kind: NodeKind::Image,
+                    });
+                }
+            }
+            nodes.push(GraphNode {
+                id: nid,
+                raw_id: img.id.clone(),
+                engine: img.engine.clone(),
+                kind: NodeKind::Image,
+                label: iname,
+                subtitle: img.get_size_str(),
+                is_running: active,
+                is_infra: false,
+                x,
+                y,
+            });
         }
 
         self.nodes = nodes;

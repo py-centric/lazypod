@@ -4,6 +4,7 @@
 pub mod dashboard;
 pub mod dashboard_widgets;
 pub mod graph;
+pub mod graph_toolbar;
 pub mod inspector;
 pub mod inspector_config;
 pub mod resources;

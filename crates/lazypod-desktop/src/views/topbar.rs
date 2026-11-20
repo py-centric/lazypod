@@ -9,6 +9,7 @@ use crate::app::LazypodDesktop;
 use crate::state::NavSection;
 use crate::theme;
 
+#[allow(clippy::too_many_lines)]
 pub fn render_top_bar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) -> gpui::Div {
     let st = &app.state;
     let can_prune = matches!(
@@ -18,8 +19,10 @@ pub fn render_top_bar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
 
     div()
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_between()
+        .gap_2()
         .w_full()
         .px_4()
         .py_2()
@@ -30,9 +33,12 @@ pub fn render_top_bar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
             div()
                 .flex()
                 .items_center()
+                .flex_1()
+                .min_w(px(260.0))
                 .gap_3()
                 .child(
                     div()
+                        .flex_shrink_0()
                         .text_base()
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme::text())
@@ -40,7 +46,12 @@ pub fn render_top_bar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
                 )
                 .child(
                     div()
-                        .w(px(280.0))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .flex_1()
+                        .max_w(px(340.0))
+                        .min_w(px(180.0))
                         .px_3()
                         .py_1()
                         .rounded_md()
@@ -61,6 +72,23 @@ pub fn render_top_bar(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) ->
                             "Type to fuzzy search... (Esc clears)".to_owned()
                         } else {
                             format!("Fuzzy: {}", st.search_query)
+                        })
+                        .when(!st.search_query.is_empty(), |box_div| {
+                            box_div.child(
+                                div()
+                                    .id("clear-search-btn")
+                                    .ml_2()
+                                    .px_1()
+                                    .rounded_sm()
+                                    .text_color(theme::muted())
+                                    .hover(|s| s.text_color(theme::text()))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                                        this.state.search_query.clear();
+                                        cx.notify();
+                                    }))
+                                    .child("✕"),
+                            )
                         }),
                 ),
         )

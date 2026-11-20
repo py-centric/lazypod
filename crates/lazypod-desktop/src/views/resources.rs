@@ -126,6 +126,9 @@ pub fn render_resource_list(
                             div()
                                 .flex()
                                 .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
                                 .gap_0p5()
                                 .child(
                                     div()
@@ -138,10 +141,12 @@ pub fn render_resource_list(
                                                 .text_sm()
                                                 .font_weight(gpui::FontWeight::BOLD)
                                                 .text_color(theme::text())
+                                                .overflow_hidden()
                                                 .child(name),
                                         )
                                         .child(
                                             div()
+                                                .flex_shrink_0()
                                                 .text_xs()
                                                 .text_color(theme::status_color(&c.get_state_str()))
                                                 .child(c.get_state_str()),
@@ -151,10 +156,11 @@ pub fn render_resource_list(
                                     div()
                                         .text_xs()
                                         .text_color(theme::muted())
+                                        .overflow_hidden()
                                         .child(format!("{}  •  Mem: {mem_badge}", c.image)),
                                 ),
                         )
-                        .child(action_bar)
+                        .child(div().flex_shrink_0().child(action_bar))
                         .into_any_element(),
                 );
             }
@@ -305,9 +311,10 @@ pub(super) fn row_card(id: String, selected: bool) -> gpui::Stateful<gpui::Div> 
         .flex()
         .items_center()
         .justify_between()
+        .gap_3()
         .w_full()
         .px_3()
-        .py_2()
+        .py_2p5()
         .rounded_lg()
         .border_1()
         .border_color(if selected {
@@ -320,6 +327,7 @@ pub(super) fn row_card(id: String, selected: bool) -> gpui::Stateful<gpui::Div> 
         } else {
             theme::bg_surface()
         })
+        .hover(|s| s.border_color(theme::accent()))
         .cursor_pointer()
 }
 
@@ -330,6 +338,7 @@ pub(super) fn engine_pill(engine: &str) -> gpui::Div {
         ("P", theme::pod())
     };
     div()
+        .flex_shrink_0()
         .px_1p5()
         .py_0p5()
         .rounded_sm()
@@ -348,12 +357,14 @@ pub(super) fn action_btn(
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(SharedString::from(id))
-        .px_2()
+        .flex_shrink_0()
+        .px_2p5()
         .py_1()
         .rounded_md()
         .bg(theme::bg_base())
         .border_1()
         .border_color(theme::border())
+        .hover(|s| s.border_color(color))
         .text_xs()
         .text_color(color)
         .cursor_pointer()

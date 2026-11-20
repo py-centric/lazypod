@@ -248,6 +248,8 @@ pub fn render_graph(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) -> i
         })
         .collect();
 
+    let has_nodes = !node_elements.is_empty();
+
     div()
         .flex()
         .flex_col()
@@ -274,7 +276,27 @@ pub fn render_graph(app: &LazypodDesktop, cx: &mut Context<LazypodDesktop>) -> i
                     }),
                 )
                 .child(edge_canvas)
-                .children(node_elements),
+                .children(node_elements)
+                .when(!has_nodes, |canvas_div| {
+                    canvas_div.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size_full()
+                            .child(
+                                div()
+                                    .p_4()
+                                    .rounded_lg()
+                                    .bg(theme::bg_surface())
+                                    .border_1()
+                                    .border_color(theme::border())
+                                    .text_xs()
+                                    .text_color(theme::muted())
+                                    .child("No resources match the current filters. Toggle 'Running Only' off or adjust filter pills above."),
+                            ),
+                    )
+                }),
         )
 }
 

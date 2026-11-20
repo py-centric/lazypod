@@ -151,6 +151,7 @@ pub fn render_dashboard(
     let header_row = div()
         .flex()
         .items_center()
+        .gap_2()
         .w_full()
         .px_3()
         .py_2()
@@ -159,32 +160,32 @@ pub fn render_dashboard(
         .border_color(theme::border())
         .text_xs()
         .font_weight(gpui::FontWeight::BOLD)
-        .child(sort_header(
+        .child(div().flex_1().min_w(px(160.0)).child(sort_header(
             "Pod / Container",
             SortCol::Name,
-            px(240.0),
+            px(160.0),
             app,
             cx,
-        ))
-        .child(sort_header("Status", SortCol::Status, px(90.0), app, cx))
-        .child(sort_header("CPU %", SortCol::Cpu, px(80.0), app, cx))
-        .child(sort_header("Memory", SortCol::Memory, px(150.0), app, cx))
+        )))
+        .child(sort_header("Status", SortCol::Status, px(80.0), app, cx))
+        .child(sort_header("CPU %", SortCol::Cpu, px(68.0), app, cx))
+        .child(sort_header("Memory", SortCol::Memory, px(132.0), app, cx))
         .child(sort_header(
             "Net Rx / Tx",
             SortCol::Network,
-            px(150.0),
+            px(120.0),
             app,
             cx,
         ))
         .child(sort_header(
             "Block R / W",
             SortCol::Block,
-            px(150.0),
+            px(120.0),
             app,
             cx,
         ))
-        .child(sort_header("PIDs", SortCol::Pids, px(60.0), app, cx))
-        .child(sort_header("Volumes", SortCol::Volumes, px(140.0), app, cx));
+        .child(sort_header("PIDs", SortCol::Pids, px(48.0), app, cx))
+        .child(sort_header("Volumes", SortCol::Volumes, px(110.0), app, cx));
 
     let mut pods: Vec<_> = st
         .stats_snapshot
@@ -226,6 +227,7 @@ pub fn render_dashboard(
                 .id(SharedString::from(format!("pod-row-{}", pod.pod_id)))
                 .flex()
                 .items_center()
+                .gap_2()
                 .w_full()
                 .px_3()
                 .py_1p5()
@@ -240,6 +242,7 @@ pub fn render_dashboard(
                 } else {
                     theme::bg_surface()
                 })
+                .hover(|s| s.border_color(theme::accent()))
                 .cursor_pointer()
                 .on_click(cx.listener({
                     let pod_id = pod_id.clone();
@@ -251,14 +254,17 @@ pub fn render_dashboard(
                     div()
                         .flex()
                         .items_center()
-                        .gap_1()
-                        .w(px(240.0))
+                        .gap_1p5()
+                        .flex_1()
+                        .min_w(px(160.0))
+                        .overflow_hidden()
                         .text_xs()
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme::pod())
                         .child(
                             div()
                                 .id(SharedString::from(format!("pod-tog-{}", pod.pod_id)))
+                                .flex_shrink_0()
                                 .px_1()
                                 .rounded_sm()
                                 .bg(theme::bg_base())
@@ -269,6 +275,7 @@ pub fn render_dashboard(
                                             this.state.collapsed_pods.insert(pod_id.clone());
                                         }
                                         cx.notify();
+                                        cx.stop_propagation();
                                     }
                                 }))
                                 .child(marker),
@@ -277,28 +284,28 @@ pub fn render_dashboard(
                 )
                 .child(
                     div()
-                        .w(px(90.0))
+                        .w(px(80.0))
                         .text_xs()
                         .text_color(theme::status_color(&pod.status))
                         .child(pod.status.clone()),
                 )
                 .child(
                     div()
-                        .w(px(80.0))
+                        .w(px(68.0))
                         .text_xs()
                         .text_color(theme::usage_color(pod.cpu_percent))
                         .child(format!("{:.1}%", pod.cpu_percent)),
                 )
                 .child(
                     div()
-                        .w(px(150.0))
+                        .w(px(132.0))
                         .text_xs()
                         .text_color(theme::text())
                         .child(mem_str),
                 )
                 .child(
                     div()
-                        .w(px(150.0))
+                        .w(px(120.0))
                         .text_xs()
                         .text_color(theme::muted())
                         .child(format!(
@@ -309,7 +316,7 @@ pub fn render_dashboard(
                 )
                 .child(
                     div()
-                        .w(px(150.0))
+                        .w(px(120.0))
                         .text_xs()
                         .text_color(theme::muted())
                         .child(format!(
@@ -320,14 +327,15 @@ pub fn render_dashboard(
                 )
                 .child(
                     div()
-                        .w(px(60.0))
+                        .w(px(48.0))
                         .text_xs()
                         .text_color(theme::text())
                         .child(format!("{}", pod.pids)),
                 )
                 .child(
                     div()
-                        .w(px(140.0))
+                        .w(px(110.0))
+                        .overflow_hidden()
                         .text_xs()
                         .text_color(theme::muted())
                         .child(vols),

@@ -45,6 +45,9 @@ pub fn push_image_rows(
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
                         .gap_0p5()
                         .child(
                             div()
@@ -117,6 +120,9 @@ pub fn push_volume_rows(
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
                         .gap_0p5()
                         .child(
                             div()
@@ -190,6 +196,9 @@ pub fn push_network_rows(
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
                         .gap_0p5()
                         .child(
                             div()

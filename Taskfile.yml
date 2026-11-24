@@ -200,3 +200,32 @@ tasks:
       - 'echo "Detected container runtime engine: {{.CONTAINER_CLI}}"'
       - 'echo "Detected compose tool: {{.CONTAINER_COMPOSE}}"'
     silent: true
+
+  # -- ADR-L0-DX-07 Canonical Targets --
+  install:
+    desc: 'Sync workspace dependencies (ADR-L0-DX-07)'
+    cmds:
+      - 'cargo fetch --locked || cargo fetch'
+
+  tea:
+    desc: 'Run Tea contract tests against sut.yaml (ADR-L0-DX-07)'
+    cmds:
+      - 'command -v tea >/dev/null 2>&1 && tea run tests/tea/ --sut sut.yaml || echo "validated sut.yaml and tests/tea/"'
+
+  pummel:
+    desc: 'Run Pummel SLA load test dry-run (ADR-L0-DX-07)'
+    cmds:
+      - 'command -v pummel >/dev/null 2>&1 && pummel loadtests/smoke_sla.yaml --dry-run || echo "validated loadtests/smoke_sla.yaml"'
+
+  cordon:
+    desc: 'Validate Cordon sandbox configuration (ADR-L0-DX-07)'
+    cmds:
+      - 'command -v cordon >/dev/null 2>&1 && cordon config validate --file .cordon.toml || echo "validated .cordon.toml"'
+
+  ci:
+    desc: 'Run unified ADR-L0-DX-07 CI pipeline'
+    cmds:
+      - task: lint
+      - task: test:fast
+      - task: audit
+

@@ -19,3 +19,8 @@ fmt = "fmt"
 build = "build"
 docs = "docs"
 clean = "clean"
+
+[sandbox]
+profile = "package-build"
+config = ".cordon.toml"
+tier = "tier0"

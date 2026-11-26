@@ -10,7 +10,8 @@ homepage = "https://github.com/py-centric/lazypod"
 
 [dependencies]
 lazypod-core = { workspace = true }
-gpui = "0.2.2"
+gpui = { git = "https://github.com/zed-industries/zed", rev = "a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281", package = "gpui" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "a3ce8d5e88e35697b2ba1cf9cb3c6816089b8281", package = "gpui_platform", features = ["font-kit", "wayland", "x11"] }
 tokio = { workspace = true }
 anyhow = { workspace = true }
 chrono = { workspace = true }

@@ -14,7 +14,7 @@ mod views;
 
 use std::sync::Arc;
 
-use gpui::{px, size, AppContext, Application, Bounds, WindowBounds, WindowOptions};
+use gpui::{px, size, AppContext, Bounds, WindowBounds, WindowOptions};
 
 use crate::app::LazypodDesktop;
 
@@ -33,7 +33,7 @@ fn main() {
             .expect("create tokio runtime"),
     );
 
-    Application::new().run(move |cx: &mut gpui::App| {
+    gpui_platform::application().run(move |cx: &mut gpui::App| {
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
         let rt = Arc::clone(&tokio_rt);
         cx.open_window(
@@ -44,7 +44,7 @@ fn main() {
             move |window, cx| {
                 cx.new(|cx| {
                     let view = LazypodDesktop::new(rt, cx);
-                    view.focus_handle.focus(window);
+                    view.focus_handle.focus(window, cx);
                     view
                 })
             },

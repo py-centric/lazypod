@@ -6,59 +6,64 @@
 #![allow(clippy::unreadable_literal)]
 
 use gpui::{rgb, Rgba};
+use pc_gpui_kit::{PcGpuiTheme, PcThemeMode};
 
-/// Base window background (`#0B0F19`).
+fn kit() -> PcGpuiTheme {
+    PcGpuiTheme::from_mode(PcThemeMode::Dark, false)
+}
+
+/// Base window background from canonical `pc_gpui_kit` Obsidian Dark tokens.
 #[must_use]
 pub fn bg_base() -> Rgba {
-    rgb(0x0B0F19)
+    kit().canvas
 }
 
-/// Elevated card and sidebar surface (`#111827`).
+/// Elevated card and sidebar surface from `pc_gpui_kit`.
 #[must_use]
 pub fn bg_surface() -> Rgba {
-    rgb(0x111827)
+    kit().surface
 }
 
-/// Interactive hover / selected row surface (`#1E293B`).
+/// Interactive hover / selected row surface from `pc_gpui_kit`.
 #[must_use]
 pub fn bg_elevated() -> Rgba {
-    rgb(0x1E293B)
+    kit().surface_alt
 }
 
-/// Subtle slate border (`#334155`).
+/// Subtle hairline border from `pc_gpui_kit`.
 #[must_use]
 pub fn border() -> Rgba {
-    rgb(0x334155)
+    kit().border_hairline
 }
 
-/// Sky-cyan accent (`#38BDF8`).
+/// Sky-cyan accent from `pc_gpui_kit`.
 #[must_use]
 pub fn accent() -> Rgba {
-    rgb(0x38BDF8)
+    kit().accent
 }
 
-/// Emerald green for running / healthy state (`#34D399`).
+/// Emerald green for running / healthy state from `pc_gpui_kit`.
 #[must_use]
 pub fn running() -> Rgba {
-    rgb(0x34D399)
+    kit().ok
 }
 
-/// Coral red for stopped / error state (`#F87171`).
+/// Coral red for stopped / error state from `pc_gpui_kit`.
 #[must_use]
 pub fn stopped() -> Rgba {
-    rgb(0xF87171)
+    kit().danger
 }
 
-/// Amber gold for warnings / orphaned badges (`#FBBF24`).
+/// Amber gold for warnings / orphaned badges from `pc_gpui_kit`.
 #[must_use]
 pub fn warning() -> Rgba {
-    rgb(0xFBBF24)
+    kit().warn
 }
 
-/// Soft violet for Podman / Pod indicators (`#A78BFA`).
+/// Royal violet primary for Podman / Pod indicators from `pc_gpui_kit`.
 #[must_use]
 pub fn pod() -> Rgba {
-    rgb(0xA78BFA)
+    kit().primary
 }
 
 /// Docker blue badge (`#3B82F6`).
@@ -67,16 +72,16 @@ pub fn docker() -> Rgba {
     rgb(0x3B82F6)
 }
 
-/// Primary slate-200 text (`#E2E8F0`).
+/// Primary text from `pc_gpui_kit`.
 #[must_use]
 pub fn text() -> Rgba {
-    rgb(0xE2E8F0)
+    kit().text_primary
 }
 
-/// Secondary muted slate-400 text (`#94A3B8`).
+/// Secondary muted text from `pc_gpui_kit`.
 #[must_use]
 pub fn muted() -> Rgba {
-    rgb(0x94A3B8)
+    kit().text_muted
 }
 
 /// Color-code a percentage metric (`<60%` emerald, `60-85%` amber, `>=85%` coral).

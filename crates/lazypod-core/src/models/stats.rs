@@ -13,21 +13,36 @@ use super::{Container, Pod};
 /// Host-level system resource snapshot collected from `/proc` and root filesystem.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HostMetrics {
+    /// Aggregate host CPU usage percentage across all cores.
     pub cpu_percent: f64,
+    /// Number of logical CPU cores detected on the host.
     pub cpu_cores: usize,
+    /// Per-core CPU usage percentages.
     #[serde(default)]
     pub per_core_cpu: Vec<f64>,
+    /// 1-minute system load average.
     pub load_avg_1m: f64,
+    /// 5-minute system load average.
     pub load_avg_5m: f64,
+    /// 15-minute system load average.
     pub load_avg_15m: f64,
+    /// Total physical RAM in bytes.
     pub mem_total_bytes: u64,
+    /// Used physical RAM in bytes.
     pub mem_used_bytes: u64,
+    /// Available physical RAM in bytes.
     pub mem_available_bytes: u64,
+    /// Total swap space in bytes.
     pub swap_total_bytes: u64,
+    /// Used swap space in bytes.
     pub swap_used_bytes: u64,
+    /// Cumulative host network bytes received.
     pub net_rx_bytes: u64,
+    /// Cumulative host network bytes transmitted.
     pub net_tx_bytes: u64,
+    /// Total root filesystem capacity in bytes.
     pub disk_total_bytes: u64,
+    /// Used root filesystem space in bytes.
     pub disk_used_bytes: u64,
 }
 
@@ -56,49 +71,83 @@ impl HostMetrics {
 /// Live resource usage metrics for a single container.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ContainerStats {
+    /// Owning engine identifier (`"podman"` or `"docker"`).
     pub engine: String,
+    /// Container ID.
     pub id: String,
+    /// Container name.
     pub name: String,
+    /// Container status summary.
     pub status: String,
+    /// Owning pod ID if running inside a pod.
     pub pod_id: Option<String>,
+    /// Owning pod name if running inside a pod.
     pub pod_name: Option<String>,
+    /// Container CPU utilization percentage.
     pub cpu_percent: f64,
+    /// Current resident/working memory usage in bytes.
     pub mem_used_bytes: u64,
+    /// Configured memory cgroup limit in bytes.
     pub mem_limit_bytes: u64,
+    /// Memory utilization percentage relative to `mem_limit_bytes`.
     pub mem_percent: f64,
+    /// Cumulative network ingress in bytes.
     pub net_rx_bytes: u64,
+    /// Cumulative network egress in bytes.
     pub net_tx_bytes: u64,
+    /// Cumulative block device read bytes.
     pub block_read_bytes: u64,
+    /// Cumulative block device write bytes.
     pub block_write_bytes: u64,
+    /// Active process/thread count inside the container.
     pub pids: u64,
+    /// Attached volume names or mount identifiers.
     pub volumes: Vec<String>,
 }
 
 /// Aggregated resource usage metrics for a pod and its member containers.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PodStats {
+    /// Pod ID.
     pub pod_id: String,
+    /// Pod name.
     pub pod_name: String,
+    /// Owning engine identifier.
     pub engine: String,
+    /// Pod status summary.
     pub status: String,
+    /// Summed CPU utilization percentage across member containers.
     pub cpu_percent: f64,
+    /// Summed memory usage in bytes across member containers.
     pub mem_used_bytes: u64,
+    /// Combined memory limit in bytes across member containers.
     pub mem_limit_bytes: u64,
+    /// Summed network ingress in bytes.
     pub net_rx_bytes: u64,
+    /// Summed network egress in bytes.
     pub net_tx_bytes: u64,
+    /// Summed block read bytes.
     pub block_read_bytes: u64,
+    /// Summed block write bytes.
     pub block_write_bytes: u64,
+    /// Total active PIDs across member containers.
     pub pids: u64,
+    /// Deduplicated volume identifiers attached to pod containers.
     pub volumes: Vec<String>,
+    /// Individual container stats belonging to this pod.
     pub containers: Vec<ContainerStats>,
 }
 
 /// Unified host + per-pod + ungrouped container resource snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceStatsSnapshot {
+    /// Host-level CPU, memory, load, network, and disk metrics.
     pub host: HostMetrics,
+    /// Aggregated stats for each discovered pod.
     pub pods: Vec<PodStats>,
+    /// Stats for containers not belonging to any pod.
     pub ungrouped_containers: Vec<ContainerStats>,
+    /// UTC timestamp when the snapshot was collected.
     pub collected_at: DateTime<Utc>,
 }
 

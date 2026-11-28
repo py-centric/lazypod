@@ -11,36 +11,59 @@ use super::container::PortMapping;
 #[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct InspectInfo {
+    /// Full container or resource identifier.
     pub id: String,
+    /// Human-readable container name without leading `/`.
     pub name: String,
+    /// Image reference used to create the container.
     pub image: String,
+    /// Lifecycle state string (for example `"running"`).
     pub state: String,
+    /// Human-readable status summary including running flag and PID.
     pub status: String,
+    /// Creation timestamp string from inspect JSON.
     pub created: String,
+    /// Owning engine identifier (`"podman"` or `"docker"`).
     pub engine: String,
+    /// Target OS/architecture platform string.
     pub platform: String,
+    /// Configured container restart policy name.
     pub restart_policy: String,
 
     // Config
+    /// Environment variables configured on the container (`KEY=VAL`).
     pub env: Vec<String>,
+    /// Container command vector (`Config.Cmd`).
     pub cmd: Vec<String>,
+    /// Container entrypoint vector (`Config.Entrypoint`).
     pub entrypoint: Vec<String>,
+    /// Configured working directory inside the container.
     pub working_dir: String,
+    /// User or UID:GID configured for container processes.
     pub user: String,
 
     // Network
+    /// Published and exposed port mappings.
     pub ports: Vec<PortMapping>,
+    /// Attached network names.
     pub networks: Vec<String>,
+    /// Primary IPv4 address assigned to the container.
     pub ip_address: String,
+    /// Primary MAC address assigned to the container.
     pub mac_address: String,
+    /// Default gateway IP address.
     pub gateway: String,
 
     // Mounts
+    /// Bind, volume, and tmpfs mounts attached to the container.
     pub mounts: Vec<InspectMount>,
 
     // Resources
+    /// Configured memory cgroup limit in bytes, if any.
     pub memory_limit: Option<u64>,
+    /// Configured CPU shares weight, if any.
     pub cpu_shares: Option<u64>,
+    /// Configured PID count limit, if any.
     pub pids_limit: Option<i64>,
 }
 
@@ -48,10 +71,15 @@ pub struct InspectInfo {
 #[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct InspectMount {
+    /// Host path or volume name.
     pub source: String,
+    /// Mount destination path inside the container.
     pub destination: String,
+    /// Mount mode flags (for example `"rw"` or `"ro"`).
     pub mode: String,
+    /// Whether the mount is writable.
     pub rw: bool,
+    /// Mount kind (`"bind"`, `"volume"`, or `"tmpfs"`).
     pub mount_type: String, // "bind", "volume", "tmpfs"
 }
 

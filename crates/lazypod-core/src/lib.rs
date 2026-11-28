@@ -13,13 +13,19 @@
 )]
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
 
+/// Headless core commands shared across TUI and server frontends.
 pub mod command;
+/// Container engine abstraction traits, local subprocess runner, and parsers.
 pub mod engine;
+/// Typed domain events emitted by core commands and actions.
 pub mod event;
+/// Serializable container, image, volume, network, pod, and stats models.
 pub mod models;
+/// Strongly typed resource actions and targets.
 pub mod resource_action;
 
 #[cfg(feature = "test-util")]
+/// Deterministic mock engines and fixture helpers for testing.
 pub mod testutil;
 
 pub use engine::{parse_json_output, EngineClient, LocalEngines};

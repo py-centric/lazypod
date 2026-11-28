@@ -1,3 +1,4 @@
+/// Parses Podman JSON arrays or Docker newline-delimited JSON streams into typed `Vec<T>`.
 #[must_use]
 pub fn parse_json_output<T: serde::de::DeserializeOwned>(stdout: &[u8]) -> Vec<T> {
     if stdout.is_empty() {

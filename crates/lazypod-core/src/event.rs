@@ -15,11 +15,17 @@ use crate::models::{Container, Image, Network, Pod, PodGroup, SearchResult, Volu
 pub enum CoreEvent {
     /// Full inventory refresh across all active engines.
     Snapshot {
+        /// Running containers included in this snapshot.
         running: Vec<Container>,
+        /// Stopped or exited containers included in this snapshot.
         stopped: Vec<Container>,
+        /// Locally cached container images.
         images: Vec<Image>,
+        /// Locally defined volumes.
         volumes: Vec<Volume>,
+        /// Locally defined container networks.
         networks: Vec<Network>,
+        /// Discovered Podman pods.
         pods: Vec<Pod>,
         /// Pre-grouped pod + container view. Defaults to empty so older TUI
         /// builds that do not read this field continue to work without changes.
@@ -33,21 +39,39 @@ pub enum CoreEvent {
         generated_at: DateTime<Utc>,
     },
     /// Bounded log snapshot for the selected container or pod.
-    LogsRefreshed { logs: Vec<String> },
+    LogsRefreshed {
+        /// Collected log lines ordered chronologically.
+        logs: Vec<String>,
+    },
     /// Registry search results for a query.
-    SearchResults { results: Vec<SearchResult> },
+    SearchResults {
+        /// Matching registry entries returned by the engine.
+        results: Vec<SearchResult>,
+    },
     /// Raw inspect output for the selected resource.
-    InspectResult { output: String },
+    InspectResult {
+        /// Pretty-printed JSON inspect payload.
+        output: String,
+    },
     /// Layer history for the selected image.
-    ImageHistoryRefreshed { history: Vec<String> },
+    ImageHistoryRefreshed {
+        /// Human-readable image layer history lines.
+        history: Vec<String>,
+    },
     /// Prune finished with a human-readable summary per engine.
-    PruneComplete { message: String },
+    PruneComplete {
+        /// Summary message returned by the prune operation.
+        message: String,
+    },
     /// An image pull finished.
     PullComplete,
     /// A mutation (action, create, tag, registry write) finished.
     ActionComplete,
     /// An operation failed; carries a user-presentable message.
-    Error { message: String },
+    Error {
+        /// User-presentable error description.
+        message: String,
+    },
 }
 
 #[cfg(test)]

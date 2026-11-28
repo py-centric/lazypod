@@ -7,10 +7,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceAction {
+    /// Start a stopped container or pod.
     Start,
+    /// Gracefully stop a running container or pod.
     Stop,
+    /// Restart a container or pod.
     Restart,
+    /// Forcibly kill a running container or pod (`SIGKILL`).
     Kill,
+    /// Permanently remove a resource.
     Remove,
 }
 
@@ -39,10 +44,15 @@ impl ResourceAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceKind {
+    /// Container instance.
     Container,
+    /// Container image.
     Image,
+    /// Named storage volume.
     Volume,
+    /// Container network.
     Network,
+    /// Podman pod.
     Pod,
 }
 
@@ -63,8 +73,11 @@ impl ResourceKind {
 /// Fully qualified reference to a resource living on a specific engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceRef {
+    /// Kind of resource targeted.
     pub kind: ResourceKind,
+    /// Owning engine identifier (`"podman"` or `"docker"`).
     pub engine: String,
+    /// Engine-local identifier or name of the resource.
     pub id: String,
 }
 

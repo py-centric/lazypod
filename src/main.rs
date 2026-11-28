@@ -16,6 +16,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with Lazypod. If not, see <https://www.gnu.org/licenses/>.
 
+//! Binary entrypoint for the Lazypod terminal UI (`lazypod`).
+
 use anyhow::Result;
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},

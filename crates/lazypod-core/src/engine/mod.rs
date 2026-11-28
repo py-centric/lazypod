@@ -2,12 +2,15 @@
 //! JSON output parsing, and timeout budgets.
 
 pub mod budget;
+/// Async [`EngineClient`] trait defining container engine operations.
 pub mod client;
 pub mod container_stats;
 pub mod host_stats;
 pub(crate) mod list;
+/// Subprocess-backed [`EngineClient`] implementation for local `podman` and `docker`.
 pub mod local;
 pub(crate) mod local_images;
+/// Resilient JSON array / NDJSON stream parser for engine CLI stdout.
 pub mod parse;
 
 #[allow(unused_imports)]

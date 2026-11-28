@@ -3,7 +3,7 @@
 
 //! Headless core commands shared by every frontend.
 //!
-//! Each function takes a [`CommandCtx`] and performs exactly one engine
+//! Each function takes a [`crate::command::CommandCtx`] and performs exactly one engine
 //! interaction, returning serializable data or errors. Frontends (the TUI
 //! dispatcher, future IPC servers) adapt these into their own event types.
 
@@ -24,11 +24,14 @@ pub use snapshot::{snapshot, SnapshotData};
 /// Shared context for headless core commands: the engine client plus the
 /// list of engines to operate on.
 pub struct CommandCtx {
+    /// Engine client adapter used to execute container operations.
     pub client: Arc<dyn EngineClient>,
+    /// Active engine binary names (for example `["podman", "docker"]`).
     pub engines: Vec<String>,
 }
 
 impl CommandCtx {
+    /// Constructs a [`CommandCtx`] bound to `client` and `engines`.
     #[must_use]
     pub fn new(client: Arc<dyn EngineClient>, engines: Vec<String>) -> Self {
         Self { client, engines }

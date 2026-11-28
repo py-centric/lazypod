@@ -13,14 +13,23 @@ use super::CommandCtx;
 /// Complete inventory snapshot across all engines.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnapshotData {
+    /// Currently running containers across all queried engines.
     pub running: Vec<Container>,
+    /// Exited, created, or paused containers across all queried engines.
     pub stopped: Vec<Container>,
+    /// Locally available container images.
     pub images: Vec<Image>,
+    /// Locally defined volumes.
     pub volumes: Vec<Volume>,
+    /// Locally defined container networks.
     pub networks: Vec<Network>,
+    /// Discovered pods (Podman).
     pub pods: Vec<Pod>,
+    /// Containers grouped by owning pod.
     pub pod_groups: Vec<PodGroup>,
+    /// Containers that do not belong to any pod.
     pub ungrouped_containers: Vec<Container>,
+    /// UTC timestamp when the snapshot was collected.
     pub generated_at: chrono::DateTime<Utc>,
 }
 

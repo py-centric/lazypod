@@ -2,33 +2,46 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, UNIX_EPOCH};
 
+/// Container image metadata returned by `podman images` or `docker images`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Image {
+    /// Engine-assigned image digest or short ID.
     #[serde(rename = "id", alias = "Id", alias = "ID", default)]
     pub id: String,
+    /// Parent image ID, if available.
     #[serde(rename = "parentId", alias = "ParentId", alias = "ParentID", default)]
     pub parent_id: Option<String>,
+    /// Docker-style `Repository:Tag` list.
     #[serde(rename = "repoTags", alias = "RepoTags", default)]
     pub repo_tags: Option<serde_json::Value>,
+    /// Repository name when reported separately from tag.
     #[serde(rename = "repository", alias = "Repository", default)]
     pub repository: Option<String>,
+    /// Image tag when reported separately from repository.
     #[serde(rename = "tag", alias = "Tag", default)]
     pub tag: Option<String>,
+    /// Podman-style `Names` array or string.
     #[serde(rename = "names", alias = "Names", default)]
     pub names: Option<serde_json::Value>,
+    /// Image size in bytes or human-readable string.
     #[serde(rename = "size", alias = "Size", default)]
     pub size: Option<serde_json::Value>,
+    /// Virtual image size reported by some Docker backends.
     #[serde(rename = "virtualSize", alias = "VirtualSize", default)]
     pub virtual_size: Option<serde_json::Value>,
+    /// Image creation timestamp as epoch seconds or formatted string.
     #[serde(rename = "created", alias = "Created", default)]
     pub created: Option<serde_json::Value>,
+    /// Explicit dangling flag from the engine, if present.
     #[serde(rename = "dangling", alias = "Dangling", default)]
     pub dangling: Option<bool>,
+    /// Owning engine identifier (`"podman"` or `"docker"`).
     #[serde(default)]
     pub engine: String,
 }
 
 impl Image {
+    /// Returns `true` if the image is untagged/dangling.
     #[must_use]
     pub fn is_dangling(&self) -> bool {
         if let Some(true) = self.dangling {
@@ -42,6 +55,7 @@ impl Image {
             .iter()
             .all(|n| n == "<none>:<none>" || n == "<none>" || n.starts_with("<none>"))
     }
+    /// Collects all repository:tag names associated with this image.
     #[must_use]
     pub fn get_names(&self) -> Vec<String> {
         let mut names = Vec::new();
@@ -69,6 +83,7 @@ impl Image {
         names
     }
 
+    /// Formats the image size into a human-readable unit string (for example `"142.50 MB"`).
     #[allow(clippy::cast_precision_loss)]
     #[must_use]
     pub fn get_size_str(&self) -> String {
@@ -95,6 +110,7 @@ impl Image {
         "0 B".to_string()
     }
 
+    /// Formats the image creation timestamp as `YYYY-MM-DD HH:MM:SS` or raw string.
     #[allow(clippy::cast_sign_loss)]
     #[must_use]
     pub fn get_created_str(&self) -> String {

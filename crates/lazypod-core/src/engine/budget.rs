@@ -2,7 +2,7 @@
 //!
 //! Every engine invocation must complete within its allotted budget so a
 //! hung daemon cannot freeze the TUI. Budgets are expressed in milliseconds
-//! and consumed by [`super::run_cmd_with_timeout`].
+//! and consumed by `super::local::run_cmd_with_timeout`.
 
 /// Budget for listing containers, volumes, networks, and pods.
 pub const LIST: u64 = 5_000;

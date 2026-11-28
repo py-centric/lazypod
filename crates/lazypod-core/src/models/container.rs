@@ -8,9 +8,13 @@ use serde::{Deserialize, Serialize};
 /// Both Docker and Podman expose the same four-tuple: `host_ip`, `host_port`, `container_port`, protocol.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PortMapping {
+    /// Bound host IP address (for example `"0.0.0.0"`).
     pub host_ip: String,
+    /// Published host port (`0` when exposed-only).
     pub host_port: u16,
+    /// Target port inside the container.
     pub container_port: u16,
+    /// Transport protocol (`"tcp"` or `"udp"`).
     pub protocol: String, // "tcp" or "udp"
 }
 
@@ -130,24 +134,34 @@ fn parse_podman_ports(s: &str) -> Vec<PortMapping> {
     ports
 }
 
+/// Container metadata normalized across `podman ps` and `docker ps` JSON schemas.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Container {
+    /// Engine-assigned container ID.
     #[serde(rename = "id", alias = "Id", alias = "ID", default)]
     pub id: String,
+    /// Image reference used to start the container.
     #[serde(rename = "image", alias = "Image", default)]
     pub image: String,
+    /// Entrypoint command array or string.
     #[serde(rename = "command", alias = "Command", default)]
     pub command: Option<serde_json::Value>,
+    /// Creation timestamp as epoch seconds or formatted string.
     #[serde(rename = "created", alias = "Created", default)]
     pub created: Option<serde_json::Value>,
+    /// Lifecycle state string (for example `"running"` or `"exited"`).
     #[serde(rename = "state", alias = "State", default)]
     pub state: Option<serde_json::Value>,
+    /// Human-readable status summary (for example `"Up 2 hours"`).
     #[serde(rename = "status", alias = "Status", default)]
     pub status: Option<serde_json::Value>,
+    /// Container name list or string (`Names`).
     #[serde(rename = "names", alias = "Names", default)]
     pub names: Option<serde_json::Value>,
+    /// Single container name (`Name`), when reported separately.
     #[serde(rename = "name", alias = "Name", default)]
     pub name: Option<String>,
+    /// Raw port mappings payload (Docker array or Podman string).
     #[serde(rename = "ports", alias = "Ports", default)]
     pub ports: Option<serde_json::Value>,
     /// Podman adds this field when containers are queried with `podman ps --pod`.
@@ -161,19 +175,25 @@ pub struct Container {
         default
     )]
     pub pod_id: Option<String>,
+    /// Human-readable owning pod name (Podman).
     #[serde(rename = "podname", alias = "PodName", default)]
     pub pod_name: Option<String>,
+    /// Raw mount list or comma-separated mount string.
     #[serde(rename = "mounts", alias = "Mounts", default)]
     pub mounts: Option<serde_json::Value>,
+    /// Raw attached network list or comma-separated string.
     #[serde(rename = "networks", alias = "Networks", default)]
     pub networks: Option<serde_json::Value>,
+    /// Container writable layer / virtual size payload.
     #[serde(rename = "size", alias = "Size", default)]
     pub size: Option<serde_json::Value>,
+    /// Owning engine identifier (`"podman"` or `"docker"`).
     #[serde(default)]
     pub engine: String,
 }
 
 impl Container {
+    /// Returns all known names for this container.
     #[must_use]
     pub fn get_names(&self) -> Vec<String> {
         if let Some(n) = &self.name {
@@ -194,6 +214,7 @@ impl Container {
         vec![]
     }
 
+    /// Formats the container command as a single space-delimited string.
     #[must_use]
     pub fn get_command(&self) -> String {
         if let Some(v) = &self.command {
@@ -210,6 +231,7 @@ impl Container {
         String::new()
     }
 
+    /// Returns the lifecycle state string, defaulting to `"unknown"`.
     #[must_use]
     pub fn get_state_str(&self) -> String {
         if let Some(s) = &self.state {
@@ -220,6 +242,7 @@ impl Container {
         "unknown".into()
     }
 
+    /// Returns the human-readable status string, or empty if absent.
     #[must_use]
     pub fn get_status_str(&self) -> String {
         if let Some(s) = &self.status {
@@ -262,6 +285,7 @@ impl Container {
         parse_string_or_csv(self.networks.as_ref())
     }
 
+    /// Returns `true` when the container state or status indicates it is running.
     #[must_use]
     pub fn is_running(&self) -> bool {
         let state = self.get_state_str().to_lowercase();

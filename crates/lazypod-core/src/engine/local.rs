@@ -7,6 +7,7 @@ use super::parse::parse_json_output;
 use crate::models::{Container, Image, Network, Pod, SearchResult, Volume};
 use crate::resource_action::ResourceAction;
 
+/// Local [`EngineClient`] adapter executing `podman` and `docker` CLI subprocesses.
 pub struct LocalEngines;
 
 pub(super) async fn run_cmd_with_timeout(

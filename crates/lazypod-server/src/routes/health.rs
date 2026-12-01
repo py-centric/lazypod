@@ -13,7 +13,7 @@
 //! - `engines`: at least one configured container-engine binary resolves
 //!   on `PATH`, probed under a strict [`ENGINE_PROBE_BUDGET`] so a hung
 //!   filesystem cannot stall the probe loop;
-//! - `audit_sink`: the hash-chained ledger pipeline reports [`Healthy`];
+//! - `audit_sink`: the hash-chained ledger pipeline reports [`SinkHealth::Healthy`];
 //! - `config`: startup configuration was resolved and loaded.
 //!
 //! Success and failure bodies enumerate every dependency with its own

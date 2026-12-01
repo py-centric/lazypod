@@ -3,7 +3,7 @@
 
 //! Audit sink abstraction plus the append-only JSONL implementation.
 //!
-//! [`JsonlSink`](jsonl::JsonlSink) writes one hash-chained
+//! [`JsonlSink`] writes one hash-chained
 //! [`AuditRecord`](super::types::AuditRecord) per line with `O_APPEND`
 //! semantics, optional fsync policies, size/time based rotation, and
 //! crash-tolerant chain resume.

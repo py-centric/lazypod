@@ -3,7 +3,7 @@
 
 //! ADR-0004 minimal viable event stream: snapshot refresh and fan-out.
 //!
-//! A background loop polls [`command::snapshot`] on a fixed interval,
+//! A background loop polls `lazypod_core::command::snapshot` on a fixed interval,
 //! serializes the inventory payload canonically, and publishes it to the
 //! [`AppState`] broadcast hub only when the content actually changed.
 //! The volatile `generated_at` instant is deliberately excluded from the

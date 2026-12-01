@@ -57,7 +57,7 @@ use std::future::Future;
 /// an unknown value would otherwise flow into `Command::new(<engine>)` in
 /// the core engine layer, turning a query parameter into arbitrary binary
 /// execution. Unknown engines are rejected by the caller via
-/// [`unknown_engine_filter`].
+/// `unknown_engine_filter`.
 #[must_use]
 pub fn engine_scope<'a>(ctx: &'a CommandCtx, params: &'a ListParams) -> Cow<'a, [String]> {
     if params.engines.is_empty() {

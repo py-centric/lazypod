@@ -143,7 +143,7 @@ pub enum AuditEvent {
     },
     /// Log streaming session opened.
     ///
-    /// Resource kind rides as `resource_kind`; see [`AuditEvent::ActionAttempted`].
+    /// Resource kind rides as `resource_kind`; see `AuditEvent::ActionAttempted`.
     LogStreamOpened {
         #[serde(rename = "resource_kind")]
         kind: String,

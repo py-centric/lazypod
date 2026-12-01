@@ -151,32 +151,29 @@ impl InspectInfo {
             info.env = config
                 .get("Env")
                 .and_then(|v| v.as_array())
-                .map(|arr| {
+                .map_or_default(|arr| {
                     arr.iter()
                         .filter_map(|v| v.as_str().map(String::from))
                         .collect()
-                })
-                .unwrap_or_default();
+                });
 
             info.cmd = config
                 .get("Cmd")
                 .and_then(|v| v.as_array())
-                .map(|arr| {
+                .map_or_default(|arr| {
                     arr.iter()
                         .filter_map(|v| v.as_str().map(String::from))
                         .collect()
-                })
-                .unwrap_or_default();
+                });
 
             info.entrypoint = config
                 .get("Entrypoint")
                 .and_then(|v| v.as_array())
-                .map(|arr| {
+                .map_or_default(|arr| {
                     arr.iter()
                         .filter_map(|v| v.as_str().map(String::from))
                         .collect()
-                })
-                .unwrap_or_default();
+                });
 
             info.working_dir = config
                 .get("WorkingDir")

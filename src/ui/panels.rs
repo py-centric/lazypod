@@ -96,8 +96,7 @@ pub fn prepare_running_list(app: &App) -> (List<'static>, ListState) {
             let name = names.first().map_or("Unknown", String::as_str);
             let short_id = &c.id[..std::cmp::min(12, c.id.len())];
             let mem_tag = container_mem_bytes(app, &c.engine, &c.id, name)
-                .map(|b| format!(" [{}]", format_bytes(b)))
-                .unwrap_or_default();
+                .map_or_default(|b| format!(" [{}]", format_bytes(b)));
             let label = format!("{name} ({short_id}){mem_tag}");
             matches_filter(app, &label).then(|| {
                 ListItem::new(Line::from(vec![
@@ -207,8 +206,7 @@ pub fn prepare_volume_list(app: &App) -> (List<'static>, ListState) {
             let size_tag = app
                 .volume_sizes
                 .get(&v.name)
-                .map(|&b| format!(" [{}]", format_bytes(b)))
-                .unwrap_or_default();
+                .map_or_default(|&b| format!(" [{}]", format_bytes(b)));
             let orphan_tag = if app.is_volume_orphaned(v) {
                 " [orphaned]"
             } else {

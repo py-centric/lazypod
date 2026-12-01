@@ -9,7 +9,7 @@
 //!   logs, inspect, image history, registry search and the ADR-0004
 //!   WebSocket event stream at `/api/v1/events`.
 //!
-//! Mutating action routes live in [`actions`] and mount only when the
+//! Mutating action routes live in `actions` and mount only when the
 //! opt-in `actions` cargo feature is compiled in.
 
 use axum::middleware as axum_mw;

@@ -134,8 +134,7 @@ fn emit_auth_reason(state: &AppState, req: &Request, peer: &str, reason: &str) {
     let request_id = req
         .extensions()
         .get::<RequestId>()
-        .map(|id| id.0.clone())
-        .unwrap_or_default();
+        .map_or_default(|id| id.0.clone());
     let record = AuditRecord::pending(
         request_id.parse().unwrap_or_else(|_| uuid::Uuid::now_v7()),
         "api-token",

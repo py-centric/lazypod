@@ -6,7 +6,6 @@ authors = ["vhutali <174479435+vhutalit@users.noreply.github.com>", "PyCentric <
 description = "GPU-accelerated desktop UI for Podman and Docker container orchestration built with GPUI"
 license = "AGPL-3.0-only OR LicenseRef-Commercial"
 repository = "https://github.com/py-centric/lazypod"
-homepage = "https://github.com/py-centric/lazypod"
 
 [dependencies]
 lazypod-core = { workspace = true }

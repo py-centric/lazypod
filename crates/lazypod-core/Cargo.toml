@@ -6,7 +6,6 @@ authors = ["v <v@example.com>"]
 description = "Engine-agnostic core domain for the Lazypod container TUI"
 license = "AGPL-3.0-only"
 repository = "https://github.com/py-centric/lazypod"
-homepage = "https://github.com/py-centric/lazypod"
 
 [features]
 test-util = []

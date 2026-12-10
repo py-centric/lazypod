@@ -1,0 +1,8 @@
+# false positive: verified false positive (redaction/policy/keymap/lockfile/k8s secretRef)
+crates/lazypod-server/src/audit/redact.rs:generic-api-key:233
+# false positive: verified false positive (redaction/policy/keymap/lockfile/k8s secretRef)
+crates/lazypod-server/src/audit/redact.rs:jwt:215
+# false positive: verified false positive (code identifier / test key / lockfile / doc sample)
+crates/lazypod-server/src/tls.rs:private-key:157
+# false positive: verified false positive (code identifier / test key / lockfile / doc sample)
+crates/lazypod-server/src/tls.rs:private-key:182

@@ -27,7 +27,7 @@ fn centered_message(area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
 }
 
 pub fn draw(f: &mut Frame, app: &mut App) {
-    let area = f.size();
+    let area = f.area();
     if area.height < 12 || area.width < 40 {
         // Constitution UX resilience: never render a collapsed layout;
         // tell the operator what is wrong instead.
@@ -45,7 +45,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             Constraint::Min(0),
             Constraint::Length(1),
         ])
-        .split(f.size());
+        .split(f.area());
 
     let active_str = match app.engine_view {
         EngineView::Both => "Both",
@@ -108,7 +108,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         details::draw_details(f, app, main_chunks[1]);
     }
 
-    popups::draw_popups(f, app, f.size());
+    popups::draw_popups(f, app, f.area());
 
     // Context-aware status bar with keybind hints + live filter indicator
     let filter_tag = if app.is_filtering {

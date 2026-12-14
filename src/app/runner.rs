@@ -15,7 +15,10 @@ impl App {
     ///
     /// # Errors
     /// Returns an error if terminal rendering or raw mode setup fails.
-    pub async fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> Result<()> {
+    pub async fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> Result<()>
+    where
+        <B as Backend>::Error: Send + Sync + 'static,
+    {
         let mut events = EventHandler::new(250);
         self.action_tx = Some(events.sender.clone());
 

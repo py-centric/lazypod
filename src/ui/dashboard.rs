@@ -359,7 +359,7 @@ fn draw_pod_container_table(f: &mut Frame, app: &App, area: Rect, theme: Theme) 
             ),
             true,
         ))
-        .highlight_style(theme.highlight_style());
+        .row_highlight_style(theme.highlight_style());
 
     f.render_stateful_widget(table, area, &mut table_state);
 }

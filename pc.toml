@@ -4,8 +4,11 @@ schema_version = "1.0.0"
 [project]
 name = "lazypod"
 version = "0.2.0"
-layer = "layer0_foundations"
-description = "Terminal and mobile UI for rootless Podman and container orchestration"
+layer = "L0"
+engagement_tier = "internal"
+license_posture = "dual-licensed"
+license = "AGPL-3.0-only OR LicenseRef-PyCentric-Commercial"
+description = "Terminal and desktop UI for rootless Podman and container orchestration"
 
 [toolchain]
 rust = ">=1.80"
@@ -24,3 +27,19 @@ clean = "clean"
 profile = "package-build"
 config = ".cordon.toml"
 tier = "tier0"
+
+[surfaces.ui]
+status = "required"
+target = "rust-gpui"
+
+[surfaces.tui]
+status = "required"
+target = "rust-ratatui"
+
+[surfaces.cli]
+status = "required"
+target = "rust-clap"
+
+[surfaces.mcp]
+status = "none"
+target = "none"

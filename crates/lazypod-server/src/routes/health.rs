@@ -102,51 +102,74 @@ pub async fn readiness(State(state): State<AppState>) -> Response {
     (status, Json(report)).into_response()
 }
 
+/// Pure mapping from probed engine health to a dependency check.
+///
+/// Ready when at least one engine answered; not ready when no configured
+/// engine responds, with per-engine remediation guidance.
+#[must_use]
+pub fn engines_dependency_check(
+    health: &[lazypod_core::engine::health::EngineHealth],
+    band: lazypod_core::engine::health::HealthBand,
+) -> DependencyCheck {
+    let ready = band != lazypod_core::engine::health::HealthBand::NoneAvailable;
+    let summaries: Vec<String> = health
+        .iter()
+        .map(|h| {
+            let rem = h
+                .remediation
+                .as_deref()
+                .map_or_else(String::new, |r| format!(" ({r})"));
+            format!("{}: {}{}", h.engine, h.detail, rem)
+        })
+        .collect();
+    DependencyCheck {
+        dependency: "engines",
+        healthy: ready,
+        detail: if summaries.is_empty() {
+            "no engines configured".to_owned()
+        } else {
+            summaries.join("; ")
+        },
+    }
+}
+
 /// Probe engine binaries under [`ENGINE_PROBE_BUDGET`].
 ///
-/// Passes as soon as ONE configured engine resolves on `PATH`; probing runs
-/// on a blocking thread so directory scans never occupy an async worker.
+/// Passes as soon as ONE configured engine's daemon answers a bounded,
+/// read-only probe; runs on a blocking thread so subprocess work never
+/// occupies an async worker. Reports per-engine verdicts plus remediation
+/// guidance so operators can tell an empty inventory from an unavailable
+/// daemon.
 async fn probe_engines(engines: &[String]) -> DependencyCheck {
     let owned = engines.to_vec();
     let probe = tokio::time::timeout(
         ENGINE_PROBE_BUDGET,
-        tokio::task::spawn_blocking(move || {
-            owned
-                .iter()
-                .find(|engine| which::which(engine).is_ok())
-                .cloned()
-        }),
+        tokio::task::spawn_blocking(move || lazypod_core::engine::health::probe_engines(&owned)),
     )
     .await;
 
-    match probe {
-        Ok(Ok(Some(engine))) => DependencyCheck {
-            dependency: "engines",
-            healthy: true,
-            detail: format!("engine binary '{engine}' resolved"),
-        },
-        Ok(Ok(None)) => DependencyCheck {
-            dependency: "engines",
-            healthy: false,
-            detail: format!(
-                "none of the configured engines resolve on PATH: {}",
-                engines.join(", ")
-            ),
-        },
-        Ok(Err(join_err)) => DependencyCheck {
-            dependency: "engines",
-            healthy: false,
-            detail: format!("engine probe task failed: {join_err}"),
-        },
-        Err(_) => DependencyCheck {
-            dependency: "engines",
-            healthy: false,
-            detail: format!(
-                "engine probe exceeded its {}ms budget",
-                ENGINE_PROBE_BUDGET.as_millis()
-            ),
-        },
-    }
+    let (health, band) = match probe {
+        Ok(Ok(result)) => result,
+        Ok(Err(join_err)) => {
+            return DependencyCheck {
+                dependency: "engines",
+                healthy: false,
+                detail: format!("engine probe task failed: {join_err}"),
+            };
+        }
+        Err(_) => {
+            return DependencyCheck {
+                dependency: "engines",
+                healthy: false,
+                detail: format!(
+                    "engine probe exceeded its {}ms budget",
+                    ENGINE_PROBE_BUDGET.as_millis()
+                ),
+            };
+        }
+    };
+
+    engines_dependency_check(&health, band)
 }
 
 /// Map the audit pipeline's composite health onto a probe verdict.
@@ -211,29 +234,49 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn test_readiness_is_ready_when_every_dependency_passes() {
-        let state = probe_state(vec![
-            "definitely-missing-bin-xyz".to_owned(),
-            "sh".to_owned(),
-        ]);
-        state.mark_config_loaded();
+        // Synthetic, engine-probe-independent: every engine available.
+        use lazypod_core::engine::health::{EngineHealth, HealthBand};
+        let health = vec![EngineHealth {
+            engine: "podman".to_owned(),
+            available: true,
+            detail: "podman daemon responded to read-only probe".to_owned(),
+            remediation: None,
+        }];
+        let check = engines_dependency_check(&health, HealthBand::AllAvailable);
+        assert!(check.healthy);
+        assert_eq!(
+            check.detail,
+            "podman: podman daemon responded to read-only probe"
+        );
+    }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_readiness_is_not_ready_when_no_engine_responds() {
+        // Synthetic: no engine available -> not ready with remediation.
+        use lazypod_core::engine::health::{EngineHealth, HealthBand};
+        let health = vec![EngineHealth {
+            engine: "podman".to_owned(),
+            available: false,
+            detail: "podman daemon appears stopped or unreachable".to_owned(),
+            remediation: Some("start the podman daemon".to_owned()),
+        }];
+        let check = engines_dependency_check(&health, HealthBand::NoneAvailable);
+        assert!(!check.healthy);
+        assert!(check.detail.contains("start the podman daemon"));
+
+        // End-to-end: a missing binary yields 503 with engine guidance.
+        let state = probe_state(vec!["definitely-missing-bin-xyz".to_owned()]);
         let response = readiness(State(state)).await;
-        assert_eq!(response.status(), StatusCode::OK);
-
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
             .await
             .expect("body");
         let json: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-        assert_eq!(json["status"], "ready");
-        assert_eq!(
-            json["checks"]
-                .as_array()
-                .expect("checks")
-                .iter()
-                .filter(|check| check["healthy"] == true)
-                .count(),
-            3
-        );
+        assert_eq!(json["status"], "not_ready");
+        assert!(json["checks"][0]["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("definitely-missing-bin-xyz")));
     }
 
     #[cfg(unix)]

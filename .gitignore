@@ -1,5 +1,8 @@
 /target/
 **/*.rs.bk
+lazypod.log
+tea.db
+tests/.tea-cache/
 .gemini/
 .gemini
 .specify/

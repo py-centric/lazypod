@@ -166,10 +166,9 @@ impl Default for DesktopState {
         {
             available_engines.push("docker".to_owned());
         }
-        if available_engines.is_empty() {
-            available_engines = vec!["podman".to_owned(), "docker".to_owned()];
-        }
-
+        // Never fabricate engine availability: only binaries present on
+        // PATH are reported. An empty list is the honest "no container
+        // engine available" state the UI reflects as unavailable.
         Self {
             section: NavSection::Dashboard,
             sidebar_collapsed: false,

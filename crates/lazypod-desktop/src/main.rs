@@ -34,7 +34,7 @@ fn main() {
     );
 
     gpui_platform::application().run(move |cx: &mut gpui::App| {
-        pc_gpui_kit::init_pc_theme(cx, pc_gpui_kit::PcThemeMode::Dark, false);
+        let _ = crate::theme::reset_theme();
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
         let rt = Arc::clone(&tokio_rt);
         cx.open_window(

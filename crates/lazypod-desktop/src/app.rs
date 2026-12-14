@@ -66,32 +66,43 @@ impl LazypodDesktop {
 
             let _ = this.update(cx, |this, cx| {
                 this.state.is_busy = false;
-                if let Ok((Ok((data, _errs)), host, raw_stats)) = result {
+                if let Ok((Ok((data, errs)), host, raw_stats)) = result {
                     this.state.running = data.running;
                     this.state.stopped = data.stopped;
                     this.state.images = data.images;
                     this.state.volumes = data.volumes;
                     this.state.networks = data.networks;
                     this.state.pods = data.pods;
-                    let mut all_containers = this.state.running.clone();
-                    all_containers.extend(this.state.stopped.clone());
-                    this.state.stats_snapshot = build_resource_stats_snapshot(
-                        host,
-                        &this.state.pods,
-                        &all_containers,
-                        raw_stats.unwrap_or_default(),
-                    );
-                    this.state.graph.rebuild(
-                        &this.state.pods,
-                        &this.state.running,
-                        &this.state.stopped,
-                        &this.state.images,
-                        &this.state.volumes,
-                        &this.state.networks,
-                        true,
-                    );
-                    "Ready".clone_into(&mut this.state.status_message);
-                    this.refresh_volume_sizes(cx);
+                    if errs.is_empty() && this.state.available_engines.is_empty() {
+                        "No container engine (podman/docker) detected on PATH. Install an engine and restart Lazypod Desktop."
+                            .clone_into(&mut this.state.status_message);
+                    } else if !errs.is_empty() {
+                        format!(
+                            "Engine unavailable: {}. Start the daemon or fix permissions, then refresh.",
+                            errs.join("; ")
+                        )
+                        .clone_into(&mut this.state.status_message);
+                    } else {
+                        let mut all_containers = this.state.running.clone();
+                        all_containers.extend(this.state.stopped.clone());
+                        this.state.stats_snapshot = build_resource_stats_snapshot(
+                            host,
+                            &this.state.pods,
+                            &all_containers,
+                            raw_stats.unwrap_or_default(),
+                        );
+                        this.state.graph.rebuild(
+                            &this.state.pods,
+                            &this.state.running,
+                            &this.state.stopped,
+                            &this.state.images,
+                            &this.state.volumes,
+                            &this.state.networks,
+                            true,
+                        );
+                        "Ready".clone_into(&mut this.state.status_message);
+                        this.refresh_volume_sizes(cx);
+                    }
                 } else {
                     "Failed to refresh inventory".clone_into(&mut this.state.status_message);
                 }

@@ -98,6 +98,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/health/liveness", get(health::liveness))
         .route("/health/readiness", get(health::readiness))
+        .route("/robots.txt", get(robots_txt))
         .route("/version", get(version))
         .nest("/api/v1", api)
         .fallback(root_fallback)
@@ -121,6 +122,20 @@ async fn version() -> Json<VersionPayload> {
         api_version: crate::API_VERSION,
         capabilities: capabilities(),
     })
+}
+
+/// `GET /robots.txt`: advises crawlers not to index the mutating API
+/// surface while permitting public health endpoints.
+async fn robots_txt() -> (axum::http::header::HeaderMap, String) {
+    let mut headers = axum::http::header::HeaderMap::new();
+    headers.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::header::HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    (
+        headers,
+        "User-agent: *\nDisallow: /api/v1\nAllow: /health\nAllow: /version\n".to_owned(),
+    )
 }
 
 async fn root_fallback() -> ApiError {

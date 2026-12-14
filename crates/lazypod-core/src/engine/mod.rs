@@ -5,6 +5,8 @@ pub mod budget;
 /// Async [`EngineClient`] trait defining container engine operations.
 pub mod client;
 pub mod container_stats;
+/// Bounded read-only engine daemon health probes.
+pub mod health;
 pub mod host_stats;
 pub(crate) mod list;
 /// Subprocess-backed [`EngineClient`] implementation for local `podman` and `docker`.

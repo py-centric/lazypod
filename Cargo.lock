@@ -3070,7 +3070,6 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "lazypod-core",
- "pc_gpui_kit",
  "portable-pty",
  "serde_json",
  "tokio",
@@ -4199,15 +4198,6 @@ checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
 dependencies = [
  "digest",
  "hmac",
-]
-
-[[package]]
-name = "pc_gpui_kit"
-version = "0.3.0"
-source = "git+https://github.com/py-centric/pc_gpui_kit?rev=5de9edd4c99494ea4df957c7ae83264aacdc81b0#5de9edd4c99494ea4df957c7ae83264aacdc81b0"
-dependencies = [
- "gpui",
- "serde",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 # Lazypod
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![License: AGPL-3.0-only OR LicenseRef-PyCentric-Commercial](https://img.shields.io/badge/License-AGPL--3.0--only%20OR%20LicenseRef--PyCentric--Commercial-blue.svg)](LICENSE)
 [![Rust Quality](https://github.com/py-centric/lazypod/actions/workflows/quality.yml/badge.svg)](https://github.com/py-centric/lazypod/actions/workflows/quality.yml)
 
 Lazypod is a modern, responsive Terminal User Interface (TUI) for container management, supporting both **Docker** and **Podman**. Inspired by the interface of [lazydocker](https://github.com/jesseduffield/lazydocker) and the [lazypodman](https://github.com/guillheu/lazypodman) project (which has unfortunately gone stale), it's written in Rust using `ratatui` and `crossterm`.
@@ -51,6 +51,17 @@ cargo run
 ```
 or use the optimized binary as shown above.
 
+## Architecture
+
+Lazypod is a Cargo workspace with four components sharing one domain layer:
+
+- **`lazypod` TUI** (root package, `src/`) - ratatui/crossterm dashboard driving Docker/Podman through `lazypod-core`.
+- **`crates/lazypod-core`** - shared domain models and engine abstraction (`std::process::Command` integrations).
+- **`crates/lazypod-server`** - headless axum REST server exposing `/api/v1` on `127.0.0.1:8080`, read-only by default (mutating actions behind the `actions` cargo feature), with a hash-chained audit ledger and Prometheus metrics on `127.0.0.1:9108`.
+- **`crates/lazypod-desktop`** - GPUI desktop client consuming the server API.
+
+Deployment assets (Quadlet, systemd, Prometheus scrape/alerts on port 9090, logrotate, backup/restore scripts) live in `deploy/`. See [docs/architecture.md](docs/architecture.md) for diagrams, port mappings, and the full component breakdown.
+
 ## Remote Monitoring (Server + Android Client)
 
 The repository ships three components:
@@ -69,37 +80,13 @@ model is documented in [docs/security.rst](docs/security.rst).
 
 We welcome contributions! Please see our [CONTRIBUTING.md](CONTRIBUTING.md) guide for information on local development, testing, and our required branching strategy for automated Semantic Versioning.
 
-All contributors must sign the [Contributor License Agreement](.github/CLA.md) before their pull request can be merged.
+All contributors must sign the [Contributor License Agreement](.github/CLA.md).
 
 ## License
 
-This project is **dual-licensed**:
+Lazypod is dual-licensed: `AGPL-3.0-only OR LicenseRef-PyCentric-Commercial`.
 
-### Open Source License
+- Open-source use is governed by the GNU Affero General Public License v3.0 only (AGPL-3.0-only).
+- Commercial licensing is available from PyCentric under `LicenseRef-PyCentric-Commercial` for use cases incompatible with the AGPL.
 
-Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). You are free to use, modify, and distribute this software under the terms of the AGPL-3.0.
-
-**Key AGPL-3.0 obligations:**
-- If you modify and distribute the software, you must release your modifications under AGPL-3.0
-- If you run a modified version as a network service, you must make the source code available to users of that service
-- All derivative works must be licensed under AGPL-3.0
-
-### Commercial License
-
-If the AGPL-3.0 license terms do not work for your use case (e.g., you want to use Lazypod in proprietary software without open-sourcing your code), a commercial license is available.
-
-**Commercial license benefits:**
-- No obligation to open-source your modifications
-- No network service disclosure requirements
-- Priority support options available
-
-To inquire about commercial licensing, contact the PyCentric maintainers via
-the repository (no public licensing inbox is operated for this internal tool).
-
----
-
-See the [LICENSE](LICENSE) file for the full AGPL-3.0 license text.
-
----
-
-Built by PyCentric. Copyright PyCentric and Lazypod Contributors.
+See [LICENSE](LICENSE) for the full terms.

@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Verified synthetic test fixtures for pairing payload and audit redaction unit tests"
+paths = [
+  '''^apps/mobile/test/core/pairing/pairing_payload_test\.dart$''',
+  '''^crates/lazypod-server/src/audit/redact\.rs$''',
+]

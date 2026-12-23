@@ -118,3 +118,7 @@ Before submitting a pull request, ensure the following:
 ## Semantic Versioning and Automated Bumping
 
 Upon pushing to a prefixed branch, the version bumping GitHub Action will be executed automatically. It reads the current version from `Cargo.toml`, applies the appropriate bump based on the branch prefix, updates `Cargo.toml`, `Cargo.lock`, and `docs/conf.py`, and commits the changes back to the branch.
+
+## Contributions Policy
+
+This repository is published as open source for transparency and public use. Unsolicited pull requests and feature requests **may not be accepted** or reviewed and may be closed at the maintainer's sole discretion.

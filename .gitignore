@@ -8,3 +8,13 @@ lazydocker/
 lazydocker
 podman_debug.json
 podman_parse_error.txt
+
+# OSS publish hygiene
+tea.db-shm
+tea.db-wal
+.opencode/
+.idea/
+.env
+.env.local
+*.key
+*.pem
